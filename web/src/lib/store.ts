@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { api, ApiError, type TreeNode, type ShareRecord } from './api';
 import { findNode } from './tree';
+import { clearDraft, readDraft, writeDraft, type Draft } from './drafts';
+import { t } from './i18n';
 
 /** Per-tab id so we can ignore the echo of our own server-pushed state change. */
 export const CLIENT_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -101,7 +103,30 @@ interface AppState {
   content: string;
   /** Version of activePath that `content` was opened from. */
   contentVersion: string | null;
+  /**
+   * The path `content` belongs to. Editing and saving only happen while it equals
+   * `activePath`; while a switch is loading it is null (or the previous path) and
+   * the editor is read-only, so text can never be written into the wrong note.
+   */
+  contentPath: string | null;
+  /** A switch to another note is loading: the current note is read-only meanwhile. */
+  noteLoading: boolean;
   dirty: boolean;
+  /** Last save of the active note failed and is not resolved yet (null = fine). */
+  saveBlocked: 'conflict' | 'error' | null;
+  /** An unsaved local draft of the active note that differs from the server (offered, never applied unasked). */
+  draftOffer: Draft | null;
+  /** Put the offered draft into the editor (it then autosaves over the server text). */
+  restoreDraft: () => void;
+  /** Forget the offered draft. */
+  discardDraft: () => void;
+  /**
+   * Save conflict: write the local text to a sibling "conflict copy" note, then load the
+   * server's version of the original. Nothing is overwritten and nothing is lost.
+   */
+  saveConflictCopy: () => Promise<void>;
+  /** Re-read `path` (the active note) from the server, dropping unsaved local edits. */
+  reloadActive: () => Promise<void>;
   viewMode: ViewMode;
   setViewMode: (m: ViewMode) => void;
 
@@ -168,7 +193,7 @@ interface AppState {
   setTrash: (v: boolean) => void;
   /** Open (true) or close (false) the Graph view tab. */
   setGraph: (v: boolean) => void;
-  openGraph: () => Promise<void>;
+  openGraph: () => Promise<boolean>;
   graphSettings: GraphSettings;
   /** Graph tab mode: 星图 galaxy (default) or the Obsidian-style 关系图 (PRD 2.0). */
   graphMode: GraphMode;
@@ -196,9 +221,27 @@ interface AppState {
   /** Show a toast. ms=0 keeps it until another notify() replaces it. */
   notify: (msg: string, ms?: number) => void;
 
-  openFile: (path: string) => Promise<void>;
+  /**
+   * Show `path`. Saves unsaved edits first; resolves false (and stays put) when they
+   * cannot be saved or a later navigation superseded this one. Throws when the note
+   * cannot be read (e.g. 404).
+   */
+  openFile: (path: string) => Promise<boolean>;
   openWikilink: (target: string) => Promise<void>;
-  closeTab: (path: string) => void;
+  /**
+   * Close a tab. Closing the active tab saves first (resolves false and keeps the tab
+   * when that fails) and then shows the last remaining tab with its own text.
+   * `gone`: the file was deleted/moved — nothing is saved, and tabs inside a removed
+   * folder close too.
+   */
+  closeTab: (path: string, opts?: { gone?: boolean }) => Promise<boolean>;
+  /**
+   * Before renaming/moving `paths`: save the active note when it is (inside) one of
+   * them. Resolves false when unsaved edits cannot be saved (the caller must not move).
+   */
+  prepareMove: (paths: string[]) => Promise<boolean>;
+  /** Save unsaved edits now. Resolves true when nothing unsaved is left. */
+  flush: () => Promise<boolean>;
   setContent: (c: string) => void;
   save: () => Promise<void>;
   createNote: (path: string, body?: string) => Promise<void>;
@@ -288,6 +331,185 @@ function pushHistory(s: { history: string[]; histIndex: number }, path: string):
   return { history, histIndex: history.length - 1 };
 }
 
+// ---- the active note: loading, switching, saving (no text ever lands in the wrong note) ----
+
+/**
+ * Incremented by every navigation that replaces the editor's note. A load that
+ * finishes after a newer navigation started is dropped, so the last click wins and
+ * `activePath` / `content` always change together.
+ */
+let navSeq = 0;
+/** Saves run one at a time: two PUTs from the same base version would conflict with each other. */
+let saveChain: Promise<unknown> = Promise.resolve();
+/** The toast the last failed save showed (cleared again once a save succeeds). */
+let saveToast = '';
+
+interface LoadedView {
+  content: string;
+  contentVersion: string | null;
+}
+
+/** What the editor shows for `path`. Throws when a text note cannot be read. */
+async function readView(path: string): Promise<LoadedView> {
+  if (path === GRAPH_PATH) return { content: '', contentVersion: null };
+  const isFolder = findNode(useStore.getState().tree, path)?.type === 'folder';
+  if (isFolder || !TEXT_RE.test(path)) return { content: '', contentVersion: null };
+  const r = await api.read(path);
+  return typeof r === 'string' ? { content: r, contentVersion: null } : { content: r.content, contentVersion: r.version };
+}
+
+/** The local draft of `path` worth offering: one whose text differs from the server's. */
+function draftFor(path: string, content: string): Draft | null {
+  if (!TEXT_RE.test(path)) return null;
+  const draft = readDraft(path);
+  if (!draft) return null;
+  if (draft.content === content) {
+    clearDraft(path);
+    return null;
+  }
+  return draft;
+}
+
+/** The store fields that show `path` with its own text — always set together. */
+function viewOf(path: string, v: LoadedView) {
+  return {
+    activePath: path,
+    contentPath: path,
+    content: v.content,
+    contentVersion: v.contentVersion,
+    noteLoading: false,
+    dirty: false,
+    saveBlocked: null,
+    draftOffer: draftFor(path, v.content),
+  };
+}
+
+const EMPTY_VIEW = {
+  activePath: null,
+  contentPath: null,
+  content: '',
+  contentVersion: null,
+  noteLoading: false,
+  dirty: false,
+  saveBlocked: null,
+  draftOffer: null,
+};
+
+/** Show the last remaining tab with its own text, dropping tabs that can no longer be read. */
+async function showLastTab(seq: number): Promise<void> {
+  for (;;) {
+    if (seq !== navSeq) return;
+    const next = useStore.getState().tabs.at(-1)?.path;
+    if (!next) {
+      useStore.setState(EMPTY_VIEW);
+      return;
+    }
+    try {
+      const loaded = await readView(next);
+      if (seq === navSeq) useStore.setState(viewOf(next, loaded));
+      return;
+    } catch {
+      if (seq !== navSeq) return;
+      useStore.setState((s) => ({ tabs: s.tabs.filter((tab) => tab.path !== next) }));
+    }
+  }
+}
+
+function notifyKept(): void {
+  useStore
+    .getState()
+    .notify(t('This note has unsaved changes that could not be saved, so it stays open. Your text is kept.'), 6000);
+}
+
+async function saveNow(): Promise<void> {
+  const { activePath, contentPath, content, contentVersion, dirty } = useStore.getState();
+  if (!activePath || !dirty || contentPath !== activePath || !TEXT_RE.test(activePath)) return;
+  try {
+    const saved = await api.write(activePath, content, contentVersion ?? undefined);
+    useStore.setState((state) => {
+      if (state.contentPath !== activePath) return {};
+      const clearToast = saveToast !== '' && state.toast === saveToast;
+      return {
+        contentVersion: saved.version,
+        dirty: state.content !== content,
+        saveBlocked: null,
+        ...(clearToast ? { toast: '' } : {}),
+      };
+    });
+    const now = useStore.getState();
+    if (now.contentPath === activePath) {
+      if (!now.dirty) clearDraft(activePath);
+      else journalDraft(); // typed during the save: keep the newer text, on the new base version
+    }
+  } catch (error) {
+    const conflict = error instanceof ApiError && error.status === 409;
+    useStore.setState((state) =>
+      state.contentPath === activePath ? { saveBlocked: conflict ? 'conflict' : 'error' } : {},
+    );
+    journalDraft();
+    saveToast = conflict
+      ? t('Save conflict: the file changed elsewhere. Your unsaved content was kept.')
+      : error instanceof Error
+        ? t('Save failed: {message}. Your unsaved content was kept.', { message: error.message })
+        : t('Save failed. Your unsaved content was kept.');
+    useStore.getState().notify(saveToast, 0);
+  }
+}
+
+// ---- local draft journal (drafts.ts): unsaved text survives the tab or frame going away ----
+
+const DRAFT_DEBOUNCE_MS = 250;
+let draftTimer: number | undefined;
+
+/** Copy the active note's unsaved text into the local draft journal now. */
+export function journalDraft(): void {
+  if (draftTimer !== undefined) window.clearTimeout(draftTimer);
+  draftTimer = undefined;
+  const s = useStore.getState();
+  const path = s.contentPath;
+  if (!s.dirty || !path || path !== s.activePath || !TEXT_RE.test(path)) return;
+  if (s.draftOffer?.path === path) return; // an older draft is still on offer: never overwrite it unasked
+  writeDraft({ path, content: s.content, baseVersion: s.contentVersion, savedAt: Date.now() });
+}
+
+/**
+ * Write the journal at once whenever the page may go away: the frame removed by the
+ * Hub, the tab closed, hidden or frozen by the phone. Returns the uninstall.
+ */
+export function installDraftGuards(): () => void {
+  const onHide = () => journalDraft();
+  const onVisibility = () => {
+    if (document.visibilityState === 'hidden') journalDraft();
+  };
+  window.addEventListener('pagehide', onHide);
+  window.addEventListener('beforeunload', onHide);
+  document.addEventListener('visibilitychange', onVisibility);
+  document.addEventListener('freeze', onHide);
+  return () => {
+    window.removeEventListener('pagehide', onHide);
+    window.removeEventListener('beforeunload', onHide);
+    document.removeEventListener('visibilitychange', onVisibility);
+    document.removeEventListener('freeze', onHide);
+  };
+}
+
+/** A file name next to `path` for the local text of a save conflict, e.g. `Note (conflict copy 2026-12-01 153012).md`. */
+function conflictCopyPath(path: string, tree: TreeNode | null): string {
+  const slash = path.lastIndexOf('/');
+  const dir = slash >= 0 ? path.slice(0, slash + 1) : '';
+  const name = path.slice(slash + 1);
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : '';
+  const d = new Date();
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+  const base = `${stem} (${t('conflict copy')} ${stamp})`;
+  let candidate = `${dir}${base}${ext}`;
+  for (let i = 2; findNode(tree, candidate); i++) candidate = `${dir}${base} ${i}${ext}`;
+  return candidate;
+}
+
 // Only start saving after the initial load; suppress while applying remote/initial state.
 let canSave = false;
 let suppressSave = false;
@@ -348,7 +570,57 @@ export const useStore = create<AppState>()(
       },
       content: '',
       contentVersion: null,
+      contentPath: null,
+      noteLoading: false,
       dirty: false,
+      saveBlocked: null,
+      draftOffer: null,
+      restoreDraft: () => {
+        const s = get();
+        const draft = s.draftOffer;
+        if (!draft || draft.path !== s.activePath || s.contentPath !== s.activePath) return;
+        set({ content: draft.content, dirty: true, draftOffer: null });
+        journalDraft();
+      },
+      discardDraft: () => {
+        const draft = get().draftOffer;
+        if (draft) clearDraft(draft.path);
+        set({ draftOffer: null });
+        journalDraft(); // edits made while the offer was showing are journaled from now on
+      },
+      saveConflictCopy: async () => {
+        const s = get();
+        const path = s.activePath;
+        if (!path || s.contentPath !== path || !TEXT_RE.test(path)) return;
+        const copyPath = conflictCopyPath(path, s.tree);
+        try {
+          await api.write(copyPath, s.content);
+        } catch (error) {
+          get().notify(t('Could not save a copy: {message}', { message: error instanceof Error ? error.message : '' }), 0);
+          return;
+        }
+        await get().reloadActive();
+        void get().loadTree().catch(() => {});
+        get().notify(t('Your version was saved as “{name}”. This note now shows the latest saved text.', { name: copyPath.split('/').pop()! }), 8000);
+      },
+      reloadActive: async () => {
+        const path = get().activePath;
+        if (!path) return;
+        const seq = ++navSeq;
+        set({ noteLoading: true });
+        try {
+          const loaded = await readView(path);
+          if (seq !== navSeq) return;
+          if (get().activePath !== path) return set({ noteLoading: false });
+          clearDraft(path);
+          set(viewOf(path, loaded));
+        } catch (error) {
+          if (seq !== navSeq) return;
+          set({ noteLoading: false });
+          if (get().activePath !== path) return;
+          get().notify(error instanceof Error ? error.message : t('Could not load the note'), 0);
+        }
+      },
       viewMode: 'live',
       setViewMode: (m) => set({ viewMode: m }),
 
@@ -423,20 +695,19 @@ export const useStore = create<AppState>()(
         else get().closeTab(GRAPH_PATH);
       },
       openGraph: async () => {
-        if (get().dirty) {
-          await get().save();
-          if (get().dirty) return;
+        if (get().dirty && !(await get().flush())) {
+          notifyKept();
+          return false;
         }
+        ++navSeq;
         set((s) => ({
           tabs: s.tabs.some((t) => t.path === GRAPH_PATH)
             ? s.tabs
             : [...s.tabs, { path: GRAPH_PATH, title: 'Graph view' }],
-          activePath: GRAPH_PATH,
-          content: '',
-          contentVersion: null,
-          dirty: false,
+          ...viewOf(GRAPH_PATH, { content: '', contentVersion: null }),
           ...pushHistory(s, GRAPH_PATH),
         }));
+        return true;
       },
       graphSettings: DEFAULT_GRAPH_SETTINGS,
       graphMode: 'galaxy',
@@ -493,26 +764,38 @@ export const useStore = create<AppState>()(
 
       openFile: async (path) => {
         if (path === GRAPH_PATH) return get().openGraph();
-        if (get().dirty) {
-          await get().save();
-          if (get().dirty) return;
+        const before = get();
+        if (before.dirty) {
+          // Already showing it with unsaved edits: keep them (re-reading would drop them).
+          if (before.activePath === path && before.contentPath === path) {
+            await get().save();
+            return true;
+          }
+          if (!(await get().flush())) {
+            notifyKept();
+            return false;
+          }
         }
+        const seq = ++navSeq;
+        set({ noteLoading: true }); // the current note is read-only while the next one loads
+        let loaded: LoadedView;
+        try {
+          loaded = await readView(path);
+        } catch (error) {
+          if (seq === navSeq) set({ noteLoading: false });
+          throw error;
+        }
+        if (seq !== navSeq) return false;
         // A folder path (e.g. deep-link /note/<folder>) opens a folder content
         // view — never read it as a note nor pollute Recent with it.
         const isFolder = findNode(get().tree, path)?.type === 'folder';
-        let content = '';
-        let contentVersion: string | null = null;
-        if (!isFolder && TEXT_RE.test(path)) {
-          const r = await api.read(path);
-          content = typeof r === 'string' ? r : r.content;
-          contentVersion = typeof r === 'string' ? null : r.version;
-        }
         const title = path.split('/').pop() ?? path;
         set((s) => {
           const tabs = s.tabs.find((t) => t.path === path) ? s.tabs : [...s.tabs, { path, title }];
           const recent = isFolder ? s.recent : [path, ...s.recent.filter((p) => p !== path)].slice(0, 20);
-          return { tabs, activePath: path, content, contentVersion, dirty: false, recent, ...pushHistory(s, path) };
+          return { tabs, recent, ...viewOf(path, loaded), ...pushHistory(s, path) };
         });
+        return true;
       },
 
       openWikilink: async (target) => {
@@ -531,37 +814,64 @@ export const useStore = create<AppState>()(
         }
       },
 
-      closeTab: (path) =>
-        set((s) => {
-          const tabs = s.tabs.filter((t) => t.path !== path);
-          const wasActive = s.activePath === path;
-          const activePath = wasActive ? (tabs.at(-1)?.path ?? null) : s.activePath;
-          return { tabs, activePath, ...(wasActive ? { content: '', contentVersion: null, dirty: false } : {}) };
-        }),
-
-      setContent: (c) => set({ content: c, dirty: true }),
-
-      save: async () => {
-        const { activePath, content, contentVersion, dirty } = get();
-        if (!activePath || !dirty) return;
-        if (!TEXT_RE.test(activePath)) return;
-        try {
-          const saved = await api.write(activePath, content, contentVersion ?? undefined);
-          set((state) => {
-            if (state.activePath !== activePath) return {};
-            return {
-              contentVersion: saved.version,
-              dirty: state.content !== content,
-              ...(state.toast.toLowerCase().includes('save conflict') ? { toast: '' } : {}),
-            };
-          });
-        } catch (error) {
-          if (error instanceof ApiError && error.status === 409) {
-            get().notify('Save conflict: the file changed elsewhere. Your unsaved content was kept.', 0);
-            return;
-          }
-          get().notify(error instanceof Error ? `Save failed: ${error.message}` : 'Save failed', 0);
+      closeTab: async (path, opts = {}) => {
+        const gone = opts.gone === true;
+        const hit = (p: string) => p === path || (gone && p.startsWith(`${path}/`));
+        const s = get();
+        if (gone && s.splitPath && hit(s.splitPath)) set({ splitPath: null, splitContent: '' });
+        if (!s.activePath || !hit(s.activePath)) {
+          set((st) => ({ tabs: st.tabs.filter((tab) => !hit(tab.path)) }));
+          return true;
         }
+        // Closing the note being edited: its text is saved first. A file that was
+        // deleted or moved is not saved again (that would bring it back).
+        if (!gone && get().dirty && !(await get().flush())) {
+          notifyKept();
+          return false;
+        }
+        const closing = get().activePath;
+        if (gone && closing) clearDraft(closing);
+        const seq = ++navSeq;
+        set((st) => ({
+          tabs: st.tabs.filter((tab) => !hit(tab.path)),
+          noteLoading: true,
+          dirty: false,
+          saveBlocked: null,
+          draftOffer: null,
+        }));
+        await showLastTab(seq);
+        return true;
+      },
+
+      prepareMove: async (paths) => {
+        const s = get();
+        const active = s.activePath;
+        if (!active || !s.dirty) return true;
+        if (!paths.some((p) => active === p || active.startsWith(`${p}/`))) return true;
+        if (await get().flush()) return true;
+        notifyKept();
+        return false;
+      },
+
+      flush: async () => {
+        journalDraft();
+        for (let i = 0; i < 3 && get().dirty; i++) {
+          await get().save();
+          if (get().saveBlocked) break;
+        }
+        return !get().dirty;
+      },
+
+      // Edits only count while the editor shows the active note's own text.
+      setContent: (c) =>
+        set((s) =>
+          s.activePath !== null && s.contentPath === s.activePath && !s.noteLoading ? { content: c, dirty: true } : {},
+        ),
+
+      save: () => {
+        const run = saveChain.then(saveNow);
+        saveChain = run.catch(() => {});
+        return run;
       },
 
       createNote: async (path, body) => {
@@ -640,22 +950,24 @@ export const useStore = create<AppState>()(
       hydrate: async () => {
         // Active tab + split pane content aren't persisted (only the paths) —
         // re-read them from the vault after a reload. Drop tabs whose file is gone.
-        const { activePath, splitPath, tabs } = get();
-        if (activePath && TEXT_RE.test(activePath)) {
+        // Only when the editor does not already hold the active note's own text.
+        const { activePath, splitPath, contentPath } = get();
+        if (!activePath && contentPath !== null) set(EMPTY_VIEW);
+        if (activePath && contentPath !== activePath) {
+          const seq = ++navSeq;
+          let loaded: LoadedView | null = null;
           try {
-            const r = await api.read(activePath);
-            set({
-              content: typeof r === 'string' ? r : r.content,
-              contentVersion: typeof r === 'string' ? null : r.version,
-              dirty: false,
-            });
+            loaded = await readView(activePath);
           } catch {
-            set({
-              tabs: tabs.filter((t) => t.path !== activePath),
-              activePath: tabs.filter((t) => t.path !== activePath).at(-1)?.path ?? null,
-              content: '',
-              contentVersion: null,
-            });
+            loaded = null;
+          }
+          if (seq === navSeq && get().activePath === activePath) {
+            if (loaded) set(viewOf(activePath, loaded));
+            else {
+              // The restored note cannot be read: drop its tab, show the last remaining one.
+              set((s) => ({ tabs: s.tabs.filter((t) => t.path !== activePath) }));
+              await showLastTab(seq);
+            }
           }
         }
         if (splitPath && TEXT_RE.test(splitPath)) {
@@ -679,7 +991,8 @@ export const useStore = create<AppState>()(
             tabs.push({ path: landingPath, title: landingPath === GRAPH_PATH ? 'Graph view' : landingPath.split('/').pop()! });
           }
           applyPersisted({ ...s, tabs, ...(landingPath ? { activePath: landingPath } : {}) }, set);
-          set({ content: '', contentVersion: null, dirty: false });
+          // The editor stays read-only until hydrate() below loads the active note's text.
+          set({ content: '', contentVersion: null, contentPath: null, noteLoading: false, dirty: false, saveBlocked: null, draftOffer: null });
           lastSaved = JSON.stringify(pickPersisted(get()));
         } catch {
           /* first run / not authed */
@@ -696,10 +1009,7 @@ export const useStore = create<AppState>()(
         if (originId === CLIENT_ID) return; // ignore echo of our own change
         const prevActive = get().activePath;
         const prevSplit = get().splitPath;
-        if (get().dirty) {
-          await get().save(); // don't lose local edits when switching
-          if (get().dirty) return;
-        }
+        if (get().dirty && !(await get().flush())) return; // don't lose local edits when switching
         suppressSave = true;
         applyPersisted(state, set);
         lastSaved = JSON.stringify(pickPersisted(get()));
@@ -710,6 +1020,13 @@ export const useStore = create<AppState>()(
       },
     }),
 );
+
+// Journal unsaved note text locally (debounced); installDraftGuards() writes at once on page hide.
+useStore.subscribe((state, prev) => {
+  if (!state.dirty || state.content === prev.content) return;
+  if (draftTimer !== undefined) window.clearTimeout(draftTimer);
+  draftTimer = window.setTimeout(journalDraft, DRAFT_DEBOUNCE_MS);
+});
 
 // Save durable workspace state to the server (debounced) whenever it changes.
 useStore.subscribe((state, prev) => {

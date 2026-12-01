@@ -974,6 +974,17 @@ body.wo-col-resizing .sidebar, body.wo-col-resizing .right-sidebar { transition:
 .toast { position: fixed; bottom: 34px; right: 16px; background: var(--bg-primary); border: 1px solid var(--bg-modifier-border);
   padding: 9px 14px; border-radius: var(--radius); z-index: 200; box-shadow: var(--shadow); font-size: 13px; color: var(--text-normal); }
 
+/* Unsaved-text bar above the note: draft offer / save conflict / save failure (NoteNotice.tsx, PRD 2.5). */
+.note-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 7px 14px;
+  border-bottom: 1px solid var(--bg-modifier-border); background: var(--bg-secondary); color: var(--text-normal);
+  font-size: 13px; line-height: 1.4; flex-shrink: 0; }
+.note-notice > svg { flex-shrink: 0; color: var(--text-accent); }
+.note-notice.warn { box-shadow: inset 3px 0 0 #e0a43a; }
+.note-notice.warn > svg { color: #e0a43a; }
+.note-notice-text { flex: 1 1 260px; min-width: 0; }
+.note-notice-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.note-notice .btn { padding: 5px 12px; font-size: 12.5px; min-height: 30px; }
+
 /* Live preview helpers (heading sizing etc. injected from livePreview.ts theme) */
 .cm-wikilink { color: var(--text-accent); cursor: pointer; }
 .cm-wikilink:hover { text-decoration: underline; }

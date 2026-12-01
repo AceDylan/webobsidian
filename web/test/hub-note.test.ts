@@ -75,3 +75,81 @@ test('ready is announced to the Hub origin; only the Hub can open notes, and it 
   await settle();
   assert.deepEqual(toParent, []);
 });
+
+test('open-note answers carry a reason; save-blocked names the note we stayed on', async () => {
+  toParent.length = 0;
+  const stop = note.onHubOpenNote(async (p) => {
+    if (p === 'blocked.md') return { ok: false, reason: 'save-blocked', holding: 'B.md' };
+    if (p === 'missing.md') throw Object.assign(new Error('Not found'), { status: 404 });
+    if (p === 'broken.md') throw new Error('network');
+    return undefined; // older callers resolve nothing: counts as opened
+  });
+  toParent.length = 0; // drop ready
+  send({ source: 'hub', type: 'open-note', id: 'a', path: 'blocked.md' });
+  send({ source: 'hub', type: 'open-note', id: 'b', path: 'missing.md' });
+  send({ source: 'hub', type: 'open-note', id: 'c', path: 'broken.md' });
+  send({ source: 'hub', type: 'open-note', id: 'd', path: '../x.md' });
+  send({ source: 'hub', type: 'open-note', id: 'e', path: 'fine.md' });
+  await settle();
+  await settle();
+  const byId = Object.fromEntries(toParent.map((m) => [m.data.id, m.data]));
+  assert.deepEqual(byId.a, { source: 'webobsidian', type: 'open-note', id: 'a', ok: false, reason: 'save-blocked', holding: 'B.md' });
+  assert.deepEqual(byId.b, { source: 'webobsidian', type: 'open-note', id: 'b', ok: false, reason: 'not-found' });
+  assert.deepEqual(byId.c, { source: 'webobsidian', type: 'open-note', id: 'c', ok: false, reason: 'error' });
+  assert.deepEqual(byId.d, { source: 'webobsidian', type: 'open-note', id: 'd', ok: false, reason: 'invalid' });
+  assert.deepEqual(byId.e, { source: 'webobsidian', type: 'open-note', id: 'e', ok: true });
+  assert(toParent.every((m) => m.origin === HUB));
+  stop();
+});
+
+test('draft state is posted after ready and on every flip; flush is answered', async () => {
+  toParent.length = 0;
+  let state = { dirty: false, blocked: false, path: 'A.md' as string | null };
+  const subs = new Set<() => void>();
+  let flushResult = { ok: true, dirty: false };
+  const stop = note.onHubOpenNote(async () => undefined, {
+    flush: async () => flushResult,
+    draft: { get: () => state, subscribe: (fn) => (subs.add(fn), () => subs.delete(fn)) },
+  });
+  const change = (next: typeof state) => {
+    state = next;
+    subs.forEach((fn) => fn());
+  };
+  assert.deepEqual(toParent.map((m) => m.data), [
+    { source: 'webobsidian', type: 'ready' },
+    { source: 'webobsidian', type: 'draft', dirty: false, blocked: false, path: 'A.md' },
+  ]);
+  toParent.length = 0;
+  change({ dirty: false, blocked: false, path: 'B.md' }); // no flip: nothing sent
+  change({ dirty: true, blocked: false, path: 'B.md' });
+  change({ dirty: true, blocked: false, path: 'B.md' });
+  change({ dirty: true, blocked: true, path: 'B.md' });
+  change({ dirty: false, blocked: false, path: 'B.md' });
+  assert.deepEqual(toParent.map((m) => [m.data.type, m.data.dirty, m.data.blocked, m.data.path]), [
+    ['draft', true, false, 'B.md'],
+    ['draft', true, true, 'B.md'],
+    ['draft', false, false, 'B.md'],
+  ]);
+
+  toParent.length = 0;
+  send({ source: 'hub', type: 'flush', id: 7 });
+  await settle();
+  await settle();
+  flushResult = { ok: false, dirty: true };
+  send({ source: 'hub', type: 'flush', id: 8 });
+  send({ source: 'hub', type: 'flush', id: 9 }, { origin: 'https://evil.example' });
+  await settle();
+  await settle();
+  assert.deepEqual(toParent.map((m) => m.data), [
+    { source: 'webobsidian', type: 'flush', id: 7, ok: true, dirty: false },
+    { source: 'webobsidian', type: 'flush', id: 8, ok: false, dirty: true },
+  ]);
+
+  stop();
+  toParent.length = 0;
+  change({ dirty: true, blocked: false, path: 'B.md' });
+  send({ source: 'hub', type: 'flush', id: 10 });
+  await settle();
+  assert.deepEqual(toParent, [], 'nothing after unsubscribe');
+  assert.equal(subs.size, 0);
+});

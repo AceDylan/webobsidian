@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError, setUnauthorizedHandler } from './lib/api';
-import { useStore, GRAPH_PATH } from './lib/store';
+import { useStore, GRAPH_PATH, installDraftGuards } from './lib/store';
 import Login from './components/Login';
 import ForceChangePassword from './components/ForceChangePassword';
 import Ribbon from './components/Ribbon';
@@ -19,6 +19,7 @@ import { initUrlSync } from './lib/urlsync';
 import { useIsMobile } from './lib/useIsMobile';
 import { reenterThroughHub, rememberHub, setHubSession, isFramed } from './lib/hub';
 import { onHubOpenNote } from './lib/hubNote';
+import { hubBridge, openNoteForHub } from './lib/hubBridge';
 import { onHubEnter } from './lib/haloMotion';
 import { useHubTheme, usePrefersDark } from './lib/usePrefersDark';
 import { themePrefInHub } from './lib/hubTheme';
@@ -58,6 +59,9 @@ export default function App() {
   const baseThemeClass = theme + (halo ? ' halo-theme' : '') + (themePref === 'neural' && theme === 'theme-dark' ? ' neural-theme' : '');
   const fx = cinematicOn(baseThemeClass, effects, reduced);
   const themeClass = baseThemeClass + (fx ? ' fx-cinematic' : '');
+
+  // Unsaved note text goes to the local draft journal at once when the page may go away.
+  useEffect(() => installDraftGuards(), []);
 
   useEffect(() => {
     const pause = () => document.documentElement.classList.toggle('motion-paused', document.hidden);
@@ -120,7 +124,7 @@ export default function App() {
       .loadUiState(deepLink ?? GRAPH_PATH) // restore tabs, then land on the graph or explicit note
       .catch(() => {})
       .then(() => {
-        if (!closed) stopHubNotes = onHubOpenNote((path) => useStore.getState().openFile(path));
+        if (!closed) stopHubNotes = onHubOpenNote(openNoteForHub, hubBridge);
       });
     api
       .getSettings()

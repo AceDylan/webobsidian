@@ -48,11 +48,16 @@ const titleOf = (path: string | null) =>
 // Reading mode = the same Live Preview editor, made read-only via this compartment.
 const readonlyExt = (reading: boolean) =>
   reading ? [EditorView.editable.of(false), EditorState.readOnly.of(true)] : [];
+// While the store does not hold the active note's own text yet (a switch or restore
+// is loading), the editor takes no input: nothing typed can land in the wrong note.
+const frozenExt = (frozen: boolean) => (frozen ? [EditorView.editable.of(false), EditorState.readOnly.of(true)] : []);
 
 export default function Editor() {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const readonlyComp = useRef(new Compartment()).current;
+  const frozenComp = useRef(new Compartment()).current;
+  const frozen = useStore((s) => s.noteLoading || (s.activePath !== null && s.contentPath !== s.activePath));
   const applyingExternal = useRef(false);
   const activePath = useStore((s) => s.activePath);
   const content = useStore((s) => s.content);
@@ -276,6 +281,7 @@ export default function Editor() {
         livePreviewState.init(() => isMd && viewMode !== 'source'),
         livePreviewReadonly.init(() => viewMode === 'reading'),
         readonlyComp.of(readonlyExt(viewMode === 'reading')),
+        frozenComp.of(frozenExt(useStore.getState().noteLoading || useStore.getState().contentPath !== activePath)),
         noteTitleField.init(() => titleOf(activePath)),
         inlineTitleField,
         frontmatterField,
@@ -324,6 +330,10 @@ export default function Editor() {
     });
     applyingExternal.current = false;
   }, [content]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: frozenComp.reconfigure(frozenExt(frozen)) });
+  }, [frozen, frozenComp]);
 
   // Toggle live preview / readonly when the view mode changes (no recreate).
   useEffect(() => {

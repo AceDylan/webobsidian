@@ -33,8 +33,9 @@ function RenameInput({ node, onDone }: { node: TreeNode; onDone: () => void }) {
     const to = dir ? `${dir}/${name}` : name;
     if (to === node.path) return;
     try {
+      if (!(await useStore.getState().prepareMove([node.path]))) return;
       await api.rename(node.path, to);
-      closeTab(node.path);
+      void closeTab(node.path, { gone: true });
     } catch (e: any) {
       notify(e?.message ?? t('Rename failed'));
     }
@@ -86,7 +87,8 @@ function readDragPaths(e: React.DragEvent): string[] {
 
 /** Move every path into targetDir ('' = vault root). Skips no-ops and self/descendant moves. */
 async function moveItemsTo(paths: string[], targetDir: string): Promise<void> {
-  const { closeTab, loadTree, setSelected, notify } = useStore.getState();
+  const { closeTab, loadTree, setSelected, notify, prepareMove } = useStore.getState();
+  if (!(await prepareMove(paths))) return;
   let moved = 0;
   for (const from of pruneDescendants(paths)) {
     if (!from) continue;
@@ -96,7 +98,7 @@ async function moveItemsTo(paths: string[], targetDir: string): Promise<void> {
     if (targetDir === from || targetDir.startsWith(`${from}/`)) continue; // into self/descendant
     try {
       await api.rename(from, to);
-      closeTab(from);
+      void closeTab(from, { gone: true });
       moved++;
     } catch (err: any) {
       notify(err?.message ?? t('Move failed'));
@@ -197,7 +199,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
     let n = 0;
     for (const p of paths) {
       const r = await api.remove(p).catch(() => null);
-      if (r) { closeTab(p); n++; }
+      if (r) { void closeTab(p, { gone: true }); n++; }
     }
     setSelected([]);
     await loadTree();
@@ -209,7 +211,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
   const doDelete = async () => {
     if (confirm(`Delete "${node.name}"?`)) {
       const r = await api.remove(node.path);
-      closeTab(node.path);
+      void closeTab(node.path, { gone: true });
       await loadTree();
       notify(r.deleted ? t('Deleted permanently') : t('Moved to trash'));
     }
@@ -246,8 +248,9 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
       if (targetDir === srcDir) { setClipboard(null); return; } // already here — no-op
       const to = targetDir ? `${targetDir}/${base}` : base;
       try {
+        if (!(await useStore.getState().prepareMove([clip.path]))) return;
         await api.rename(clip.path, to);
-        closeTab(clip.path);
+        void closeTab(clip.path, { gone: true });
         setClipboard(null);
         await loadTree();
         notify(t('Moved'));
@@ -531,8 +534,9 @@ export default function FileTree() {
     if (clip.mode === 'cut') {
       if (!clip.path.includes('/')) { setClipboard(null); return; } // already at root — no-op
       try {
+        if (!(await useStore.getState().prepareMove([clip.path]))) return;
         await api.rename(clip.path, base);
-        closeTab(clip.path);
+        void closeTab(clip.path, { gone: true });
         setClipboard(null);
         await loadTree();
         notify(t('Moved'));

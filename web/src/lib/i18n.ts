@@ -398,6 +398,26 @@ const ZH: Record<string, string> = {
   Outdent: '减少缩进',
   Undo: '撤销',
   Redo: '重做',
+  // Unsaved text: saving, drafts, conflicts (store.ts, NoteNotice.tsx; PRD 2.5)
+  'This note has unsaved changes that could not be saved, so it stays open. Your text is kept.':
+    '这篇笔记有修改没能保存，所以先停在这里，你写的内容都还在。',
+  'Save conflict: the file changed elsewhere. Your unsaved content was kept.': '保存冲突：这篇笔记在别处被改过。你未保存的内容已保留。',
+  'Save failed: {message}. Your unsaved content was kept.': '保存失败：{message}。你未保存的内容已保留。',
+  'Save failed. Your unsaved content was kept.': '保存失败。你未保存的内容已保留。',
+  'conflict copy': '冲突副本',
+  'Could not save a copy: {message}': '副本没能保存：{message}',
+  'Your version was saved as “{name}”. This note now shows the latest saved text.': '你的版本已另存为「{name}」，这篇笔记现在显示最新保存的内容。',
+  'Could not load the note': '笔记没能载入',
+  'Unsaved draft from {time} found on this device.': '在这台设备上找到 {time} 的未保存草稿。',
+  'The note has changed since; restoring replaces the saved text.': '之后笔记又被改过，恢复会替换已保存的内容。',
+  'Restore draft': '恢复草稿',
+  'Discard draft': '丢弃草稿',
+  'This note changed elsewhere. Your edits are kept here but are not saved.': '这篇笔记在别处被改过。你的修改还留在这里，但没有保存。',
+  'Save mine as a copy': '把我的另存为副本',
+  'Discard your unsaved edits and load the saved version?': '丢弃未保存的修改，载入已保存的版本？',
+  'Discard my edits': '丢弃我的修改',
+  'Saving failed. Your edits are kept on this device.': '保存失败。你的修改还保留在这台设备上。',
+  Retry: '重试',
 };
 
 export const LOCALE: 'zh' | 'en' =

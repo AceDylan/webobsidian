@@ -17,6 +17,7 @@ import { triggerAddProperty } from '../lib/livePreview';
 import { pathToUrl } from '../lib/urlsync';
 import { VIDEO_EXT_RE, AUDIO_EXT_RE } from '../lib/media';
 import { EmptyWorkspace } from './EmptyWorkspace';
+import NoteNotice from './NoteNotice';
 import { t } from '../lib/i18n';
 
 function EditorPane() {
@@ -156,8 +157,9 @@ export default function Workspace() {
         onClick: async () => {
           const to = prompt('Rename / move to (vault-relative path):', path);
           if (to && to !== path) {
+            if (!(await useStore.getState().prepareMove([path]))) return;
             await api.rename(path, to);
-            closeTab(path);
+            await closeTab(path, { gone: true });
             await loadTree();
             await openFile(to);
           }
@@ -252,7 +254,7 @@ export default function Workspace() {
           onClick: async () => {
             if (confirm(`Delete "${baseName}"?`)) {
               const r = await api.remove(path);
-              closeTab(path);
+              void closeTab(path, { gone: true });
               await loadTree();
               notify(r.deleted ? t('Deleted permanently') : t('Moved to trash'));
             }
@@ -269,7 +271,8 @@ export default function Workspace() {
       if (!file.type.startsWith('image/')) continue;
       try {
         const { path } = await api.upload(file);
-        setContent(`${content}\n![[${path}]]\n`);
+        // The text as it is now (typing may have continued during the upload).
+        setContent(`${useStore.getState().content}\n![[${path}]]\n`);
         notify(`Inserted ${path}`);
       } catch (e: any) {
         notify(e.message);
@@ -416,6 +419,8 @@ export default function Workspace() {
       {!isMobile && activePath && activePath !== GRAPH_PATH && isMd && viewMode !== 'reading' && (
         <FormatToolbar />
       )}
+
+      {activePath && activePath !== GRAPH_PATH && !activeIsFolder && <NoteNotice />}
 
       <div className={`editor-area ${splitDirection === 'down' ? 'split-down' : ''}`}>
         {!activePath && <EmptyWorkspace isMobile={isMobile} />}

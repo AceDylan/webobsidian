@@ -10,7 +10,6 @@ export default function VersionHistory() {
   const path = useStore((s) => s.versionHistoryPath);
   const close = useStore((s) => s.setVersionHistory);
   const notify = useStore((s) => s.notify);
-  const openFile = useStore((s) => s.openFile);
   const activePath = useStore((s) => s.activePath);
 
   const [commits, setCommits] = useState<GitCommit[]>([]);
@@ -50,7 +49,8 @@ export default function VersionHistory() {
     if (!confirm(t('Restore this version? The current content will be overwritten.'))) return;
     try {
       await api.write(path, preview);
-      if (path === activePath) await openFile(path);
+      // The restore replaced the file on purpose: show it, dropping any unsaved edits.
+      if (path === activePath) await useStore.getState().reloadActive();
       notify(t('Restored earlier version'));
       close(null);
     } catch (e: any) {

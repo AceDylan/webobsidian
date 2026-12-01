@@ -81,6 +81,7 @@ export default function FolderPicker() {
     const targetDir = folder.replace(/\/+$/, '');
     const activePath = useStore.getState().activePath;
     setMovePath(null);
+    if (!(await useStore.getState().prepareMove(froms))) return;
     let moved = 0;
     let reopen: string | null = null;
     for (const src of froms) {
@@ -90,7 +91,7 @@ export default function FolderPicker() {
       if (targetDir === src || targetDir.startsWith(`${src}/`)) continue; // into self/descendant
       try {
         await api.rename(src, to);
-        closeTab(src);
+        void closeTab(src, { gone: true });
         if (activePath === src) reopen = to;
         moved++;
       } catch (e: any) {

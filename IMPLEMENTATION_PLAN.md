@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-10-07 (Phase 35 — Galaxy planets & Neural-style chrome, PRD 2.4)
+Cập nhật lần cuối: 2026-12-01 (Phase 36 — note safety, agent append, CJK search, foldable layout, PRD 2.5)
 
 ---
 
@@ -1415,3 +1415,14 @@ Cập nhật lần cuối: 2026-10-07 (Phase 35 — Galaxy planets & Neural-styl
 - Local validation: `npm run typecheck` passed; web tests 44/44 (new `galaxy-planets.test.ts`); `NODE_OPTIONS=--max-old-space-size=1536 npm run build` passed. Built-app Playwright against the production API with writes intercepted: galaxy suite 56/56, cinematic suite 51/51, new-chrome suite 12/12 (legend lists all folders and covers none, live FPS, ⌘K focus, pause, legend opens folder, reset, full-note render in light text, no runtime errors). Headless software-rendered frame time unchanged (desktop median 33 ms, phone 16.7 ms).
 - Production: implementation `cf3a012`, Docker Image CI run `37630985376` succeeded; compose pulled/recreated only WebObsidian (running image `sha256:04170043…`, bundle contains the new telemetry), container healthy, internal `/healthz` HTTP 200, public HTTPS behind the auth gate (401). Against production with writes intercepted: galaxy 56/56, cinematic 51/51, new-chrome 12/12, no runtime errors.
 - Rollback: `docker tag webobsidian:rollback-pre-planets-20261007 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian` (that image is `ffa1bf7`, star core + jellyfish). No settings or data changed.
+
+## Phase 36 — Note safety, trustworthy search, foldable layout (PRD 2.5 / FR-17, theo yêu cầu người dùng)
+- [x] M36.1 Unsaved text: close/switch save first and load the next note's own text + version; blocked saves keep tab/text/draft with copy/discard/retry; serialized saves; local draft journal (restore/discard); Hub `draft` / `open-note` reasons / `flush` protocol. Tests `web/test/note-safety.test.ts`, `web/test/hub-note.test.ts`.
+- [ ] M36.2 Agent API append under the per-path write lock + `Idempotency-Key`.
+- [ ] M36.3 CJK search: Intl.Segmenter + bigrams, versioned/reconciled persisted index, stale-response-safe search panel.
+- [ ] M36.4 Foldable / small-tablet layout (600–899px): editor first, sidebars as drawers.
+- [ ] M36.5 Typecheck + full tests, CI image, deploy, production checks, rollback.
+
+### 2026-12-01 — Phase 36
+- M36.1: `closeTab` used to drop unsaved text and point `activePath` at the last tab without loading it (an empty editor that could then be saved over the real note without a version). Now: `contentPath` + `noteLoading` keep text and path together, `closeTab`/`openFile`/`openGraph`/`prepareMove` flush first, `hydrate` loads the next tab when a restored note is gone, `reloadActive` for version restore / discard. Targeted tests: note-safety 14/14, hub-note 5/5, editor-conflict 1/1, workspace-home 3/3.
+

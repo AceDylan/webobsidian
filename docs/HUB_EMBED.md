@@ -57,6 +57,25 @@ Endpoints (all under `/auth/hub`, none of them honours the trusted-proxy header)
 `GET /auth/status` additionally returns `hub: { url, sso } | null`; `GET /auth/me` returns
 `hub: true` for a Hub session.
 
+### Frame messages (postMessage)
+
+Both sides check the peer: WebObsidian only accepts messages whose `event.source` is its parent
+window **and** whose origin is `WEBOBSIDIAN_HUB_URL`'s origin, and only posts to that origin.
+Unknown message types are ignored on both sides, so every addition below is backwards compatible.
+
+| Direction | Message | Meaning |
+|-----------|---------|---------|
+| WO → Hub | `{source:'webobsidian', type:'ready'}` | workspace restored; the Hub may send `open-note` from now on |
+| WO → Hub | `{source:'webobsidian', type:'draft', dirty, blocked, path}` | sent once after `ready`, then whenever `dirty` or `blocked` flips. `dirty` = the note has text the server does not have yet; `blocked` = a save failed or conflicted and is not resolved; `path` = the current note (null on graph/empty) |
+| Hub → WO | `{source:'hub', type:'open-note', id, path}` | open a note in this frame |
+| WO → Hub | `{source:'webobsidian', type:'open-note', id, ok, reason?, holding?}` | `ok:true` only when the frame now shows `path`. Otherwise `reason` is `save-blocked` (the current note's edits cannot be saved: the frame stays on `holding` and keeps them), `not-found`, `invalid` (bad path) or `error` |
+| Hub → WO | `{source:'hub', type:'flush', id}` | save unsaved edits now (send before replacing or locking the frame) |
+| WO → Hub | `{source:'webobsidian', type:'flush', id, ok, dirty}` | `ok:true` when nothing is unsaved afterwards (also when nothing was) |
+
+Even when the Hub removes the frame without asking, unsaved text is not lost: WebObsidian keeps
+a local draft per note (written while typing and on `pagehide`) and offers it back the next time
+the note is opened.
+
 ## Configuration
 
 Generate one secret, at deploy time, and put it in **both** `.env` files (never in git):
