@@ -794,6 +794,10 @@ body.wo-col-resizing .sidebar, body.wo-col-resizing .right-sidebar { transition:
 
 .search-results { flex: 1; min-height: 0; overflow-y: auto; padding-top: 2px; }
 .search-more { padding: 8px 10px; color: var(--text-faint); font-size: 12px; text-align: center; }
+.search-empty { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px;
+  padding: 18px 12px; color: var(--text-muted); font-size: 13px; text-align: center; }
+.search-empty.search-error { color: var(--text-normal); }
+.search-empty .btn { padding: 5px 12px; font-size: 12.5px; }
 
 /* Grouped results: one collapsible header per note + its match snippets */
 .result-group { margin-bottom: 2px; }

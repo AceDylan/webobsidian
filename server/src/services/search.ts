@@ -2,8 +2,9 @@ import { promises as fs } from 'node:fs';
 import MiniSearch from 'minisearch';
 import { getSettings } from './settings.js';
 import { INDEX_FILE, config } from '../config.js';
-import { listMarkdownFiles, readFileText } from './vault.js';
+import { fileVersion, listMarkdownFiles, readFileText, readFileTextVersioned } from './vault.js';
 import { parseNote } from './markdown.js';
+import { TOKENIZER_ID, buildQuery, hasCjk, tokenize } from './tokenize.js';
 
 /**
  * QMD — the WebObsidian search engine.
@@ -47,6 +48,34 @@ export interface NoteMatches {
 
 const FIELDS = ['title', 'headings', 'tags', 'path', 'body'] as const;
 
+/**
+ * On-disk index format. A persisted index whose format or tokenizer differs is not
+ * trusted: the engine rebuilds (e.g. after an upgrade). 2 = CJK-aware tokenizer
+ * (tokenize.ts) + per-note file versions for reconciling on restore.
+ */
+const INDEX_FORMAT = 2;
+
+/** MiniSearch options — identical for a fresh index and for one loaded from disk. */
+function miniOptions() {
+  return {
+    fields: FIELDS as unknown as string[],
+    storeFields: ['title', 'path', 'tags'],
+    tokenize: (text: string) => tokenize(text),
+    // Auto-vacuum runs in a deferred task after discard/replace and has crashed
+    // the process on large vaults (TreeIterator.dive → undefined). Disable it;
+    // the index is fully rebuilt on restart, so stale terms never accumulate far.
+    autoVacuum: false,
+    searchOptions: {
+      boost: { title: 4, headings: 2, tags: 3 },
+      prefix: true,
+      fuzzy: 0.2,
+    },
+  };
+}
+
+/** Query leaves are already single terms (see buildQuery). */
+const SINGLE_TERM = (term: string) => [term];
+
 // Obsidian's built-in properties are always List-typed.
 const CORE_LIST_PROPS = new Set(['tags', 'aliases', 'cssclasses']);
 
@@ -79,26 +108,17 @@ class QmdEngine {
   private tagSet = new Map<string, string[]>();
   // Per-note frontmatter key→type, for the vault-wide property suggestions list.
   private propMeta = new Map<string, Record<string, string>>();
+  // Per-note file version at indexing time — lets a restored index catch up with the vault.
+  private versions = new Map<string, string>();
   private ready = false;
+  private persistTimer: NodeJS.Timeout | undefined;
 
   constructor() {
     this.mini = this.newIndex();
   }
 
   private newIndex() {
-    return new MiniSearch<QmdDoc>({
-      fields: FIELDS as unknown as string[],
-      storeFields: ['title', 'path', 'tags'],
-      // Auto-vacuum runs in a deferred task after discard/replace and has crashed
-      // the process on large vaults (TreeIterator.dive → undefined). Disable it;
-      // the index is fully rebuilt on restart, so stale terms never accumulate far.
-      autoVacuum: false,
-      searchOptions: {
-        boost: { title: 4, headings: 2, tags: 3 },
-        prefix: true,
-        fuzzy: 0.2,
-      },
-    });
+    return new MiniSearch<QmdDoc>(miniOptions());
   }
 
   // Cap how much of a single note's body we index (some notes are huge); the
@@ -106,7 +126,8 @@ class QmdEngine {
   private static MAX_BODY = 100_000;
 
   private async toDoc(rel: string): Promise<QmdDoc> {
-    const raw = await readFileText(rel);
+    const { content: raw, version } = await readFileTextVersioned(rel);
+    this.versions.set(rel, version);
     const note = parseNote(rel, raw);
     const snippet = note.body.replace(/\s+/g, ' ').trim().slice(0, 280);
     this.snippets.set(rel, snippet);
@@ -133,6 +154,7 @@ class QmdEngine {
     this.snippets.clear();
     this.tagSet.clear();
     this.propMeta.clear();
+    this.versions.clear();
     for (const rel of files) {
       try {
         this.mini.add(await this.toDoc(rel));
@@ -150,16 +172,62 @@ class QmdEngine {
       const doc = await this.toDoc(rel);
       if (this.mini.has(rel)) this.mini.replace(doc);
       else this.mini.add(doc);
+      this.schedulePersist();
     } catch {
       this.remove(rel);
     }
   }
 
   remove(rel: string): void {
+    const had = this.mini.has(rel) || this.versions.has(rel);
     if (this.mini.has(rel)) this.mini.discard(rel);
     this.snippets.delete(rel);
     this.tagSet.delete(rel);
     this.propMeta.delete(rel);
+    this.versions.delete(rel);
+    if (had) this.schedulePersist();
+  }
+
+  /**
+   * After restoring from disk: index notes that changed, appeared or disappeared while
+   * the server was down (the watcher only reports changes made while it runs).
+   * Returns how many notes were updated.
+   */
+  async reconcile(): Promise<number> {
+    const indexed = [...this.versions.keys()]; // before listing: notes added meanwhile are kept
+    const files = await listMarkdownFiles();
+    const live = new Set(files);
+    let changed = 0;
+    for (const rel of indexed) {
+      if (!live.has(rel)) {
+        this.remove(rel);
+        changed++;
+      }
+    }
+    for (const rel of files) {
+      let version: string;
+      try {
+        version = await fileVersion(rel);
+      } catch {
+        continue;
+      }
+      if (this.versions.get(rel) === version) continue;
+      await this.upsert(rel);
+      changed++;
+    }
+    if (changed) await this.persist();
+    return changed;
+  }
+
+  /** Persist incremental updates a little later (one write per burst of changes). */
+  private schedulePersist(): void {
+    if (!this.ready) return;
+    if (this.persistTimer) clearTimeout(this.persistTimer);
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = undefined;
+      void this.persist();
+    }, 30_000);
+    this.persistTimer.unref?.();
   }
 
   async rename(from: string, to: string): Promise<void> {
@@ -181,7 +249,8 @@ class QmdEngine {
     if (fields.length) opts.fields = fields;
 
     const q = filterText.trim() || query.trim();
-    const results = q ? this.mini.search(q, opts) : [];
+    const tree = q ? buildQuery(q, { prefix: s.search.prefix, fuzzy: s.search.fuzzy }) : null;
+    const results = tree ? this.mini.search(tree as any, { ...opts, tokenize: SINGLE_TERM }) : [];
 
     const picked = limit > 0 ? results.slice(0, limit) : results;
     return picked.map((r) => ({
@@ -200,7 +269,7 @@ class QmdEngine {
     return (filterText || query)
       .split(/\s+/)
       .map((t) => t.replace(/^["']|["']$/g, '').trim())
-      .filter((t) => t.length >= 2);
+      .filter((t) => t.length >= 2 || hasCjk(t));
   }
 
   /** Read a note's body and extract every occurrence of `terms`, grouped into
@@ -313,12 +382,18 @@ class QmdEngine {
     try {
       await fs.mkdir(config.dataDir, { recursive: true });
       const payload = {
+        format: INDEX_FORMAT,
+        tokenizer: TOKENIZER_ID,
         mini: this.mini.toJSON(),
         snippets: [...this.snippets.entries()],
         tags: [...this.tagSet.entries()],
         propMeta: [...this.propMeta.entries()],
+        versions: [...this.versions.entries()],
       };
-      await fs.writeFile(INDEX_FILE, JSON.stringify(payload));
+      // Write-then-rename so a crash mid-write never leaves a truncated index behind.
+      const tmp = `${INDEX_FILE}.tmp-${process.pid}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      await fs.writeFile(tmp, JSON.stringify(payload));
+      await fs.rename(tmp, INDEX_FILE);
     } catch {
       /* non-fatal */
     }
@@ -328,11 +403,12 @@ class QmdEngine {
     try {
       const raw = await fs.readFile(INDEX_FILE, 'utf8');
       const payload = JSON.parse(raw);
-      this.mini = MiniSearch.loadJSON<QmdDoc>(JSON.stringify(payload.mini), {
-        fields: FIELDS as unknown as string[],
-        storeFields: ['title', 'path', 'tags'],
-        autoVacuum: false,
-      });
+      // Built by another version (older tokenizer, no file versions): rebuild instead.
+      if (payload?.format !== INDEX_FORMAT || payload?.tokenizer !== TOKENIZER_ID) {
+        console.log('[search] persisted index is from another version; rebuilding');
+        return false;
+      }
+      this.mini = MiniSearch.loadJSON<QmdDoc>(JSON.stringify(payload.mini), miniOptions());
       // A persisted *empty* index (e.g. a prior build ran while the vault was
       // briefly unreadable) must not be trusted — restoring it would leave the
       // engine ready=true with zero docs, so every query returns nothing and we
@@ -341,6 +417,7 @@ class QmdEngine {
       this.snippets = new Map(payload.snippets);
       this.tagSet = new Map(payload.tags);
       this.propMeta = new Map(payload.propMeta ?? []);
+      this.versions = new Map(payload.versions ?? []);
       this.ready = true;
       return true;
     } catch {
@@ -378,8 +455,18 @@ function parseFielded(query: string): { filterText: string; fields: string[] } {
 
 export const qmd = new QmdEngine();
 
-/** Initialize the engine: restore from disk or build fresh. */
+/**
+ * Initialize the engine: restore from disk (then catch up with notes changed while the
+ * server was down, in the background) or build fresh.
+ */
 export async function initSearch(): Promise<void> {
   const restored = await qmd.restore();
-  if (!restored) await qmd.build();
+  if (!restored) {
+    await qmd.build();
+    return;
+  }
+  void qmd
+    .reconcile()
+    .then((n) => n && console.log(`[search] restored index caught up with ${n} changed note(s)`))
+    .catch((error) => console.error('[search] reconcile failed:', error));
 }

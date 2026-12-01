@@ -34,6 +34,11 @@ function highlight(c: MatchContext): ReactNode[] {
 export default function SearchPanel() {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
+  // 'done' with no hits = nothing found; 'error' = the search itself failed (never shown as "no results").
+  const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
+  const [failure, setFailure] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const latest = useRef(0); // only the newest query's answer is shown
   const [matches, setMatches] = useState<Map<string, NoteMatches>>(new Map());
   const [matchCase, setMatchCase] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -61,20 +66,28 @@ export default function SearchPanel() {
 
   useEffect(() => {
     window.clearTimeout(timer.current);
+    const id = ++latest.current; // an older request still in flight is ignored from now on
     if (!q.trim()) {
       setHits([]);
+      setStatus('idle');
       return;
     }
+    setStatus('loading');
     timer.current = window.setTimeout(async () => {
       try {
         const r = await api.search(q); // no limit — server returns every match
+        if (id !== latest.current) return;
         setHits(r.hits);
-      } catch {
+        setStatus('done');
+      } catch (e) {
+        if (id !== latest.current) return;
         setHits([]);
+        setFailure(e instanceof Error ? e.message : '');
+        setStatus('error');
       }
     }, 180);
     return () => window.clearTimeout(timer.current);
-  }, [q]);
+  }, [q, attempt]);
 
   // Reset the render window when the result set or its ordering changes.
   useEffect(() => setVisible(50), [hits, sort, matchCase]);
@@ -211,7 +224,9 @@ export default function SearchPanel() {
         {q && (
           <div className="search-meta">
             <span>
-              {t(shown.length === 1 ? '{n} note' : '{n} notes', { n: shown.length })}
+              {status === 'loading' && !shown.length
+                ? t('Searching…')
+                : t(shown.length === 1 ? '{n} note' : '{n} notes', { n: shown.length })}
               {totalMatches > 0 &&
                 ` · ${t('{n} matches', { n: `${totalMatches}${visible < shown.length ? '+' : ''}` })}`}
             </span>
@@ -246,7 +261,16 @@ export default function SearchPanel() {
         )}
       </div>
 
-      <div className="search-results" ref={resultsRef}>
+      <div className="search-results" ref={resultsRef} aria-busy={status === 'loading'}>
+        {q.trim() && status === 'error' && (
+          <div className="search-empty search-error" role="alert">
+            <span>{failure ? t('Search failed: {message}', { message: failure }) : t('Search failed.')}</span>
+            <button className="btn secondary" onClick={() => setAttempt((n) => n + 1)}>{t('Retry')}</button>
+          </div>
+        )}
+        {q.trim() && status === 'done' && hits.length === 0 && (
+          <div className="search-empty" role="status">{t('No matching notes.')}</div>
+        )}
         {shown.slice(0, visible).map((h) => {
           const m = matches.get(h.path);
           const noteCollapsed = isCollapsed(h.path);

@@ -418,6 +418,11 @@ const ZH: Record<string, string> = {
   'Discard my edits': '丢弃我的修改',
   'Saving failed. Your edits are kept on this device.': '保存失败。你的修改还保留在这台设备上。',
   Retry: '重试',
+  // Search panel states (SearchPanel.tsx)
+  'No matching notes.': '没有找到匹配的笔记。',
+  'Search failed: {message}': '搜索失败：{message}',
+  'Search failed.': '搜索失败。',
+  'Searching…': '搜索中…',
 };
 
 export const LOCALE: 'zh' | 'en' =
