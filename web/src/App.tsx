@@ -16,7 +16,7 @@ import ContextMenu from './components/ContextMenu';
 import FolderPicker from './components/FolderPicker';
 import { loadPlugins } from './lib/plugins';
 import { initUrlSync } from './lib/urlsync';
-import { useIsMobile } from './lib/useIsMobile';
+import { useIsCompact, useIsMobile } from './lib/useIsMobile';
 import { reenterThroughHub, rememberHub, setHubSession, isFramed } from './lib/hub';
 import { onHubOpenNote } from './lib/hubNote';
 import { hubBridge, openNoteForHub } from './lib/hubBridge';
@@ -38,6 +38,9 @@ export default function App() {
   const setMobileDrawer = useStore((s) => s.setMobileDrawer);
   const activePath = useStore((s) => s.activePath);
   const isMobile = useIsMobile();
+  const compact = useIsCompact();
+  // Sidebars as overlay drawers: phones, and foldables / small tablets (FR-17.4).
+  const drawers = isMobile || compact;
   const setPalette = useStore((s) => s.setPalette);
   const save = useStore((s) => s.save);
   const toast = useStore((s) => s.toast);
@@ -166,30 +169,38 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
-      if (!mod) return;
-      const k = e.key.toLowerCase();
       const s = useStore.getState();
+      if (!mod) {
+        if (e.key === 'Escape' && drawers && s.mobileDrawer) setMobileDrawer(null);
+        return;
+      }
+      const k = e.key.toLowerCase();
       if (k === 'p') { e.preventDefault(); setPalette(true, e.shiftKey ? 'commands' : 'commands'); }
       else if (k === 'o') { e.preventDefault(); setPalette(true, 'files'); }
       else if (k === 's') { e.preventDefault(); save(); }
       else if (k === 'n') { e.preventDefault(); s.newNote(); }
       else if (k === 'e') { e.preventDefault(); s.setViewMode(s.viewMode === 'reading' ? 'live' : 'reading'); }
-      else if (k === 'f' && e.shiftKey) { e.preventDefault(); s.setLeftPanel('search'); }
-      else if (k === '\\') { e.preventDefault(); s.toggleLeft(); }
+      else if (k === 'f' && e.shiftKey) { e.preventDefault(); s.setLeftPanel('search'); if (drawers) setMobileDrawer('left'); }
+      else if (k === '\\') { e.preventDefault(); if (drawers) setMobileDrawer(s.mobileDrawer === 'left' ? null : 'left'); else s.toggleLeft(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setPalette, save]);
+  }, [setPalette, save, drawers, setMobileDrawer]);
 
-  // Mobile: close the overlay drawer once a note is opened (tap note → read it).
+  // Drawer layouts: close the overlay drawer once a note is opened (tap note → read it).
   useEffect(() => {
-    if (isMobile && useStore.getState().mobileDrawer) setMobileDrawer(null);
+    if (drawers && useStore.getState().mobileDrawer) setMobileDrawer(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePath]);
 
-  // Mobile: edge-swipe to open/close the drawers (Obsidian Mobile gesture).
+  // Widening past the drawer layouts (unfolding, rotating, resizing) leaves no drawer behind.
   useEffect(() => {
-    if (!isMobile) return;
+    if (!drawers && useStore.getState().mobileDrawer) setMobileDrawer(null);
+  }, [drawers, setMobileDrawer]);
+
+  // Drawer layouts: edge-swipe to open/close the drawers (Obsidian Mobile gesture).
+  useEffect(() => {
+    if (!drawers) return;
     let sx = 0, sy = 0, fromLeftEdge = false, fromRightEdge = false, tracking = false;
     const onStart = (e: TouchEvent) => {
       const t = e.touches[0];
@@ -219,25 +230,27 @@ export default function App() {
       window.removeEventListener('touchstart', onStart);
       window.removeEventListener('touchend', onEnd);
     };
-  }, [isMobile, setMobileDrawer]);
+  }, [drawers, setMobileDrawer]);
 
   if (checking) return <div className={themeClass} style={{ height: '100%' }} />;
   if (!authed) return <div className={themeClass}><Login onAuthed={() => setAuthed(true)} /></div>;
   // Signed in but still on the default password → block the app until it's changed.
   if (mustChangePassword) return <div className={themeClass}><ForceChangePassword /></div>;
 
-  // On mobile the sidebars are overlay drawers (always mounted, slid in/out by
-  // CSS), driven by the device-local `mobileDrawer` state — not the persisted
-  // leftOpen/rightOpen that sync across desktops.
-  const showLeft = isMobile || leftOpen;
-  const showRight = isMobile || rightOpen;
+  // In the drawer layouts the sidebars are overlay drawers (always mounted, slid
+  // in/out by CSS), driven by the device-local `mobileDrawer` state — not the
+  // persisted leftOpen/rightOpen that sync across desktops.
+  const showLeft = drawers || leftOpen;
+  const showRight = drawers || rightOpen;
   const appCls = [
     'app',
     leftOpen ? '' : 'left-closed',
     rightOpen ? '' : 'right-closed',
     isMobile ? 'mobile' : '',
-    isMobile && mobileDrawer === 'left' ? 'drawer-left-open' : '',
-    isMobile && mobileDrawer === 'right' ? 'drawer-right-open' : '',
+    compact ? 'compact' : '',
+    drawers ? 'drawers' : '',
+    drawers && mobileDrawer === 'left' ? 'drawer-left-open' : '',
+    drawers && mobileDrawer === 'right' ? 'drawer-right-open' : '',
   ].filter(Boolean).join(' ');
 
   return (
@@ -247,7 +260,7 @@ export default function App() {
         {showLeft && <Sidebar />}
         <Workspace />
         {showRight && <RightSidebar />}
-        {isMobile && mobileDrawer && (
+        {drawers && mobileDrawer && (
           <div className="drawer-backdrop" onClick={() => setMobileDrawer(null)} />
         )}
       </div>

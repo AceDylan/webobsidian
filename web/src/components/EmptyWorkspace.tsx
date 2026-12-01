@@ -25,7 +25,7 @@ function folder(path: string): string {
  * No daily-note button here: it creates Daily/<date>.md, which a vault may not use.
  * Opening the Bookmark Hub's 笔记 tab lands here when no tab is open.
  */
-export function EmptyWorkspace({ isMobile }: { isMobile: boolean }) {
+export function EmptyWorkspace({ isMobile, drawers = isMobile }: { isMobile: boolean; drawers?: boolean }) {
   const tree = useStore((s) => s.tree);
   const recent = useStore((s) => s.recent);
   const openFile = useStore((s) => s.openFile);
@@ -54,7 +54,7 @@ export function EmptyWorkspace({ isMobile }: { isMobile: boolean }) {
         </div>
         <p className="empty-launch-title">{t('No note is open')}</p>
         <p className="empty-launch-hint">
-          {isMobile ? t('Pick a note below, or open the file list.') : t('Pick a note from the file list, or open one below.')}
+          {drawers ? t('Pick a note below, or open the file list.') : t('Pick a note from the file list, or open one below.')}
         </p>
         <div className="empty-launch-actions">
           <button className="btn" onClick={() => void openGraph()}>
@@ -65,7 +65,7 @@ export function EmptyWorkspace({ isMobile }: { isMobile: boolean }) {
               {t('Open home note')}
             </button>
           )}
-          {isMobile && (
+          {drawers && (
             <button className="btn secondary" onClick={() => setMobileDrawer('left')}>
               {t('Show all notes')}
             </button>

@@ -11,7 +11,7 @@ import { isFolderPath } from '../lib/tree';
 import Icon from './Icon';
 import StatusBar from './StatusBar';
 import FormatToolbar from './FormatToolbar';
-import { useIsMobile } from '../lib/useIsMobile';
+import { useIsCompact, useIsMobile } from '../lib/useIsMobile';
 import { editorFind, getActiveEditor } from '../lib/activeEditor';
 import { triggerAddProperty } from '../lib/livePreview';
 import { pathToUrl } from '../lib/urlsync';
@@ -81,6 +81,11 @@ export default function Workspace() {
   const toggleRight = useStore((s) => s.toggleRight);
   const setMobileDrawer = useStore((s) => s.setMobileDrawer);
   const isMobile = useIsMobile();
+  const compact = useIsCompact();
+  // Sidebars are overlay drawers on phones and in the 769–899px band (FR-17.4).
+  const drawers = isMobile || compact;
+  const mobileDrawer = useStore((s) => s.mobileDrawer);
+  const toggleDrawer = (side: 'left' | 'right') => setMobileDrawer(mobileDrawer === side ? null : side);
   const newNote = useStore((s) => s.newNote);
   const goBack = useStore((s) => s.goBack);
   const goForward = useStore((s) => s.goForward);
@@ -240,7 +245,7 @@ export default function Workspace() {
           icon: 'folder',
           onClick: () => {
             revealInTree(path);
-            if (isMobile) setMobileDrawer('left');
+            if (drawers) setMobileDrawer('left');
           },
         },
         ...(isShareable ? [{ label: t('Share…'), icon: 'globe', onClick: () => setShareDialog(path) }] : []),
@@ -313,8 +318,10 @@ export default function Workspace() {
       <div className="tab-bar">
         <span
           className="tab-new tab-ctl"
+          role="button"
+          aria-expanded={drawers ? mobileDrawer === 'left' : undefined}
           title={isMobile ? t('Open menu') : t('Toggle left sidebar (⌘\\)')}
-          onClick={() => (isMobile ? setMobileDrawer('left') : toggleLeft())}
+          onClick={() => (drawers ? toggleDrawer('left') : toggleLeft())}
         >
           <Icon name={isMobile ? 'menu' : 'panel-left'} size={isMobile ? 20 : 16} />
         </span>
@@ -358,8 +365,10 @@ export default function Workspace() {
         <span className="grow" style={{ flex: 1 }} />
         <span
           className="tab-new tab-ctl"
+          role="button"
+          aria-expanded={drawers ? mobileDrawer === 'right' : undefined}
           title={t('Toggle right sidebar')}
-          onClick={() => (isMobile ? setMobileDrawer('right') : toggleRight())}
+          onClick={() => (drawers ? toggleDrawer('right') : toggleRight())}
         >
           <Icon name="panel-right" size={isMobile ? 20 : 16} />
         </span>
@@ -423,7 +432,7 @@ export default function Workspace() {
       {activePath && activePath !== GRAPH_PATH && !activeIsFolder && <NoteNotice />}
 
       <div className={`editor-area ${splitDirection === 'down' ? 'split-down' : ''}`}>
-        {!activePath && <EmptyWorkspace isMobile={isMobile} />}
+        {!activePath && <EmptyWorkspace isMobile={isMobile} drawers={drawers} />}
         {activePath === GRAPH_PATH && (
           <div className="pane main-pane">
             <GraphTab />

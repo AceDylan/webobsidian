@@ -167,13 +167,21 @@
 .fx-cinematic .galaxy-card:hover, .fx-cinematic .galaxy-card:focus-visible { border-color: var(--fx-line); box-shadow: 0 0 0 1px var(--fx-line), 0 0 34px -8px var(--fx-glow), inset 0 1px 0 rgb(255 255 255 / .08); }
 .fx-cinematic .graph-mode-switch button[aria-pressed=true] { box-shadow: 0 0 16px -4px var(--fx-glow), inset 0 0 0 1px var(--fx-line); }
 
-/* Phone: one-shot effects only — no loops, no blur, opaque drawers over the note. */
-@media (max-width: 768px) {
+/* Phones and every touch screen (foldables, tablets — FR-17.4): no blur, opaque chrome and
+   drawers over the note. A touch device at desktop width still has phone-class GPU memory:
+   blurred glass over moving layers is what made the Fold6 inner screen flicker. */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
   .fx-cinematic.neural-theme { --neural-glass: linear-gradient(180deg, rgb(26 26 26 / .97), rgb(13 13 13 / .96)); }
   .fx-cinematic.halo-theme :is(.ribbon, .sidebar, .right-sidebar, .tab-bar, .view-header) { background: #141720; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .fx-cinematic .modal-bg { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* Endless repaint loops (light rails, glints, glows) only on big pointer screens. */
+@media (prefers-reduced-motion: reduce), (max-width: 767px), (hover: none) and (pointer: coarse) {
   .fx-cinematic .ribbon::after, .fx-cinematic .tab.active::before, .fx-cinematic .status-bar::before, .fx-cinematic .galaxy-mark::after,
   .fx-cinematic .tree-row.active, .fx-cinematic .galaxy-mark { animation: none; }
+}
+/* Phone: one-shot effects only. */
+@media (max-width: 768px) {
   .fx-boot-ring { width: 200px; height: 200px; margin: -100px 0 0 -100px; }
   .fx-boot-shutter { animation-delay: 950ms; }
   .fx-boot-line { animation-delay: 40ms, 950ms; }

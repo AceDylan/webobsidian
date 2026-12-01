@@ -187,3 +187,7 @@ h4.galaxy-kicker { margin: 18px 0 8px; }
 @media (prefers-reduced-motion: reduce) {
   .galaxy-row, .galaxy.is-branch .galaxy-card.on, .galaxy-telemetry i, .galaxy-legend { animation: none; }
 }
+/* Endless glow loops off on touch screens and phones (FR-17.4). */
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .galaxy.is-branch .galaxy-card.on, .galaxy-telemetry i { animation: none; }
+}

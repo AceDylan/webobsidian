@@ -231,6 +231,8 @@
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
+/* The visible viewport: the phone's address bar never pushes the status bar / toolbar off screen. */
+@supports (height: 100dvh) { html, body, #root { height: 100dvh; } }
 .theme-light, .theme-dark { height: 100%; }
 body {
   font-family: var(--font-ui);
@@ -263,10 +265,10 @@ button { font-family: inherit; }
 /* Pin each shell column. The columns are sized by the width vars (not `auto`), so a
    collapsed sidebar's track is 0 and the editor (col 3, 1fr) always fills the rest —
    unmounting a sidebar no longer reflows the editor into the wrong track. */
-.app:not(.mobile) > .ribbon { grid-column: 1; }
-.app:not(.mobile) > .sidebar { grid-column: 2; }
-.app:not(.mobile) > .workspace { grid-column: 3; }
-.app:not(.mobile) > .right-sidebar { grid-column: 4; }
+.app:not(.drawers) > .ribbon { grid-column: 1; }
+.app:not(.drawers) > .sidebar { grid-column: 2; }
+.app:not(.drawers) > .workspace { grid-column: 3; }
+.app:not(.drawers) > .right-sidebar { grid-column: 4; }
 /* No element-width transition while dragging the splitter (keeps the drag 1:1). */
 body.wo-col-resizing { cursor: col-resize; user-select: none; }
 body.wo-col-resizing .sidebar, body.wo-col-resizing .right-sidebar { transition: none; }
@@ -1067,43 +1069,53 @@ body.wo-col-resizing .sidebar, body.wo-col-resizing .right-sidebar { transition:
 }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 
+/* Drawer layout (App.tsx `.drawers`): phones (≤768px, `.mobile`) and foldables / small
+   tablets (769–899px, `.compact`, FR-17.4). Only the workspace is in normal flow, so the
+   note keeps the full width; the sidebars slide over it on demand and stay mounted (their
+   scroll position and the editor are untouched by opening/closing them). */
+.app.drawers { grid-template-columns: minmax(0, 1fr); }
+
+/* --- Left drawer = ribbon strip + sidebar panel, slide in together --- */
+.app.drawers .ribbon {
+  position: fixed; top: 0; bottom: 0; left: 0; z-index: 60;
+  width: var(--ribbon-width);
+  padding-top: calc(8px + env(safe-area-inset-top));
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  transform: translateX(-100%);
+  transition: transform 0.22s ease;
+  box-shadow: 2px 0 16px rgba(0, 0, 0, 0.22);
+}
+.app.drawers.drawer-left-open .ribbon { transform: translateX(0); }
+
+.app.drawers .sidebar {
+  position: fixed; top: 0; bottom: 0; left: var(--ribbon-width); z-index: 60;
+  width: calc(min(86vw, 340px) - var(--ribbon-width));
+  padding-top: env(safe-area-inset-top);
+  transform: translateX(calc(-100% - var(--ribbon-width)));
+  transition: transform 0.22s ease;
+  box-shadow: 2px 0 16px rgba(0, 0, 0, 0.22);
+}
+.app.drawers.drawer-left-open .sidebar { transform: translateX(0); }
+
+/* --- Right drawer --- */
+.app.drawers .right-sidebar {
+  position: fixed; top: 0; bottom: 0; right: 0; z-index: 60;
+  width: min(86vw, 340px);
+  padding-top: env(safe-area-inset-top);
+  transform: translateX(100%);
+  transition: transform 0.22s ease;
+  box-shadow: -2px 0 16px rgba(0, 0, 0, 0.22);
+}
+.app.drawers.drawer-right-open .right-sidebar { transform: translateX(0); }
+/* Closed drawers leave the tab order and the accessibility tree (after the slide-out). */
+.app.drawers:not(.drawer-left-open) :is(.ribbon, .sidebar),
+.app.drawers:not(.drawer-right-open) .right-sidebar { visibility: hidden; transition: transform 0.22s ease, visibility 0s 0.22s; }
+.app.drawers.drawer-left-open :is(.ribbon, .sidebar),
+.app.drawers.drawer-right-open .right-sidebar { visibility: visible; transition: transform 0.22s ease, visibility 0s; }
+/* The splitter only makes sense for a docked sidebar. */
+.app.drawers .sidebar-resizer { display: none; }
+
 @media (max-width: 768px) {
-  /* Single-column: only the workspace is in normal flow; drawers are fixed. */
-  .app.mobile { grid-template-columns: 1fr; }
-
-  /* --- Left drawer = ribbon strip + sidebar panel, slide in together --- */
-  .app.mobile .ribbon {
-    position: fixed; top: 0; bottom: 0; left: 0; z-index: 60;
-    width: var(--ribbon-width);
-    padding-top: calc(8px + env(safe-area-inset-top));
-    padding-bottom: calc(8px + env(safe-area-inset-bottom));
-    transform: translateX(-100%);
-    transition: transform 0.22s ease;
-    box-shadow: 2px 0 16px rgba(0, 0, 0, 0.22);
-  }
-  .app.mobile.drawer-left-open .ribbon { transform: translateX(0); }
-
-  .app.mobile .sidebar {
-    position: fixed; top: 0; bottom: 0; left: var(--ribbon-width); z-index: 60;
-    width: calc(min(86vw, 340px) - var(--ribbon-width));
-    padding-top: env(safe-area-inset-top);
-    transform: translateX(calc(-100% - var(--ribbon-width)));
-    transition: transform 0.22s ease;
-    box-shadow: 2px 0 16px rgba(0, 0, 0, 0.22);
-  }
-  .app.mobile.drawer-left-open .sidebar { transform: translateX(0); }
-
-  /* --- Right drawer --- */
-  .app.mobile .right-sidebar {
-    position: fixed; top: 0; bottom: 0; right: 0; z-index: 60;
-    width: min(86vw, 340px);
-    padding-top: env(safe-area-inset-top);
-    transform: translateX(100%);
-    transition: transform 0.22s ease;
-    box-shadow: -2px 0 16px rgba(0, 0, 0, 0.22);
-  }
-  .app.mobile.drawer-right-open .right-sidebar { transform: translateX(0); }
-
   /* Workspace fills the viewport; respect the notch at the top. */
   .app.mobile .tab-bar {
     height: calc(48px + env(safe-area-inset-top));
@@ -1204,6 +1216,11 @@ body.wo-col-resizing .sidebar, body.wo-col-resizing .right-sidebar { transition:
 
   /* Share dialog spans the width too (its rows reuse .setting-row above). */
   .share-dialog { width: 100%; max-width: calc(100vw - 24px); }
+}
+
+/* Touch screens of any width (foldables, tablets): nothing important hides behind hover. */
+@media (hover: none) {
+  .tab .close { opacity: 1; }
 }
 
 /* Mobile formatting toolbar (above the on-screen keyboard, Obsidian-style). */
