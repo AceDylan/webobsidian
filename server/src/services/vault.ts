@@ -319,42 +319,70 @@ export async function writeFileText(
   expectedVersion?: string,
 ): Promise<{ version: string }> {
   const abs = await resolveInVault(rel);
+  return withTextWriteLock(abs, () => writeTextLocked(abs, content, expectedVersion));
+}
+
+/**
+ * Read-modify-write a text file under its per-path write lock, so no other write
+ * through this process (web saves, agent PUT/PATCH) can interleave. `update` gets the
+ * current text (null when the file does not exist) and returns the new text, or null
+ * to leave the file alone. `onWritten` runs inside the lock right after a successful
+ * write (e.g. to remember an idempotency key before the next queued request looks).
+ */
+export async function updateFileText(
+  rel: string,
+  update: (current: string | null) => string | null | Promise<string | null>,
+  onWritten?: (content: string) => void,
+): Promise<{ written: boolean; content: string | null; version: string | null }> {
+  const abs = await resolveInVault(rel);
   return withTextWriteLock(abs, async () => {
-    await assertExpectedVersion(abs, expectedVersion);
-    const parentMetadata = await ensureDirectoryTree(path.dirname(abs));
-    const tmp = `${abs}.tmp-${randomBytes(8).toString('hex')}`;
-    let tempOwned = false;
-    let renamed = false;
-    try {
-      const handle = await fs.open(tmp, 'wx');
-      tempOwned = true;
-      try {
-        await handle.writeFile(content, { encoding: 'utf8' });
-      } finally {
-        await handle.close();
-      }
-
-      // Check again immediately before replacement. The in-process lock closes
-      // races between web/agent requests; this second check also catches an
-      // external editor changing the file while the temp file was prepared.
-      const current = await statOrNull(abs);
-      if (expectedVersion !== undefined && (!current || versionFromStat(current) !== expectedVersion)) {
-        throw conflictError();
-      }
-      if (current && !current.isFile()) {
-        throw Object.assign(new Error('Path is not a file'), { code: 'EISDIR' });
-      }
-
-      const metadata = current ? metadataFromStat(current) : parentMetadata;
-      const mode = current ? Number(current.mode & 0o7777n) : fileModeFromDirectory(metadata.mode);
-      await applyMetadata(tmp, metadata, mode);
-      await fs.rename(tmp, abs);
-      renamed = true;
-      return { version: versionFromStat(await fs.stat(abs, { bigint: true })) };
-    } finally {
-      if (tempOwned && !renamed) await fs.rm(tmp, { force: true }).catch(() => {});
-    }
+    const stat = await statOrNull(abs);
+    if (stat && !stat.isFile()) throw Object.assign(new Error('Path is not a file'), { code: 'EISDIR' });
+    const current = stat ? await fs.readFile(abs, 'utf8') : null;
+    const next = await update(current);
+    if (next === null) return { written: false, content: current, version: stat ? versionFromStat(stat) : null };
+    const { version } = await writeTextLocked(abs, next);
+    onWritten?.(next);
+    return { written: true, content: next, version };
   });
+}
+
+/** Atomic replace of a text file; the caller holds the path's write lock. */
+async function writeTextLocked(abs: string, content: string, expectedVersion?: string): Promise<{ version: string }> {
+  await assertExpectedVersion(abs, expectedVersion);
+  const parentMetadata = await ensureDirectoryTree(path.dirname(abs));
+  const tmp = `${abs}.tmp-${randomBytes(8).toString('hex')}`;
+  let tempOwned = false;
+  let renamed = false;
+  try {
+    const handle = await fs.open(tmp, 'wx');
+    tempOwned = true;
+    try {
+      await handle.writeFile(content, { encoding: 'utf8' });
+    } finally {
+      await handle.close();
+    }
+
+    // Check again immediately before replacement. The in-process lock closes
+    // races between web/agent requests; this second check also catches an
+    // external editor changing the file while the temp file was prepared.
+    const current = await statOrNull(abs);
+    if (expectedVersion !== undefined && (!current || versionFromStat(current) !== expectedVersion)) {
+      throw conflictError();
+    }
+    if (current && !current.isFile()) {
+      throw Object.assign(new Error('Path is not a file'), { code: 'EISDIR' });
+    }
+
+    const metadata = current ? metadataFromStat(current) : parentMetadata;
+    const mode = current ? Number(current.mode & 0o7777n) : fileModeFromDirectory(metadata.mode);
+    await applyMetadata(tmp, metadata, mode);
+    await fs.rename(tmp, abs);
+    renamed = true;
+    return { version: versionFromStat(await fs.stat(abs, { bigint: true })) };
+  } finally {
+    if (tempOwned && !renamed) await fs.rm(tmp, { force: true }).catch(() => {});
+  }
 }
 
 export async function writeFileBuffer(rel: string, buf: Buffer): Promise<void> {

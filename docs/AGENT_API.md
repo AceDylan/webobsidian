@@ -19,11 +19,31 @@ All `{path}` values are vault-relative (URL-encode slashes are fine, e.g. `Notes
 | GET | `/api/v1/notes?offset=&limit=` | read | List markdown notes (paginated) |
 | GET | `/api/v1/notes/{path}` | read | Read a note + parsed metadata |
 | PUT | `/api/v1/notes/{path}` | write | Create/overwrite a note (`{ "content": "..." }`) |
-| PATCH | `/api/v1/notes/{path}` | write | Append (`{ "append": "..." }`) |
+| PATCH | `/api/v1/notes/{path}` | write | Append (`{ "append": "..." }`); optional `Idempotency-Key` header — see below |
 | DELETE | `/api/v1/notes/{path}` | write | Move note to trash |
 | GET | `/api/v1/search?q=&limit=` | search | QMD search |
 | GET | `/api/v1/backlinks?path=` | read | Notes linking to a path |
 | GET | `/api/v1/tags` | read | All tags with counts |
+
+## Append: concurrency and `Idempotency-Key`
+
+`PATCH /notes/{path}` reads, joins and writes the note under that note's write lock, so
+appends that arrive at the same time (several quick notes, an agent and the web editor) never
+drop one another. If the note does not end with a newline, the appended text starts on a new
+line; a missing note is created.
+
+Send `Idempotency-Key: <8–64 of A–Z a–z 0–9 _ ->` to make an append safe to retry: when the
+same API key sends the same key for the same note again within about an hour — a retry after a
+timeout, a double tap, or two copies arriving at once — the text is appended only once and the
+repeat still answers `200` with `"deduped": true`. Keys are remembered only after the write
+succeeded, in memory (at most 2000, forgotten on restart). A malformed key is treated as no key;
+requests without a key behave as before.
+
+```bash
+curl -X PATCH -H "X-API-Key: $KEY" -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: $(uuidgen | tr -d -)" \
+  -d '{"append":"- [ ] call the plumber\n"}' "$BASE/notes/收件箱/速记.md"
+```
 
 ## Examples
 
@@ -65,6 +85,9 @@ curl -H "X-API-Key: $KEY" "$BASE/backlinks?path=Welcome.md"
   "tags": ["welcome", "getting-started"],
   "links": ["Notes/Ideas"]
 }
+
+// PATCH /notes/{path}   ("deduped" only on a repeated Idempotency-Key)
+{ "ok": true, "path": "收件箱/速记.md", "size": 1834, "deduped": true }
 
 // GET /search
 { "query": "graph", "hits": [

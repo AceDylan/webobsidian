@@ -1418,11 +1418,12 @@ Cập nhật lần cuối: 2026-12-01 (Phase 36 — note safety, agent append, C
 
 ## Phase 36 — Note safety, trustworthy search, foldable layout (PRD 2.5 / FR-17, theo yêu cầu người dùng)
 - [x] M36.1 Unsaved text: close/switch save first and load the next note's own text + version; blocked saves keep tab/text/draft with copy/discard/retry; serialized saves; local draft journal (restore/discard); Hub `draft` / `open-note` reasons / `flush` protocol. Tests `web/test/note-safety.test.ts`, `web/test/hub-note.test.ts`.
-- [ ] M36.2 Agent API append under the per-path write lock + `Idempotency-Key`.
+- [x] M36.2 Agent API append under the per-path write lock + `Idempotency-Key`. Test `server/test/agent-append.test.ts`.
 - [ ] M36.3 CJK search: Intl.Segmenter + bigrams, versioned/reconciled persisted index, stale-response-safe search panel.
 - [ ] M36.4 Foldable / small-tablet layout (600–899px): editor first, sidebars as drawers.
 - [ ] M36.5 Typecheck + full tests, CI image, deploy, production checks, rollback.
 
 ### 2026-12-01 — Phase 36
 - M36.1: `closeTab` used to drop unsaved text and point `activePath` at the last tab without loading it (an empty editor that could then be saved over the real note without a version). Now: `contentPath` + `noteLoading` keep text and path together, `closeTab`/`openFile`/`openGraph`/`prepareMove` flush first, `hydrate` loads the next tab when a restored note is gone, `reloadActive` for version restore / discard. Targeted tests: note-safety 14/14, hub-note 5/5, editor-conflict 1/1, workspace-home 3/3.
+- M36.2: `PATCH /api/v1/notes/*` was read → join → write without a lock (two quick notes at once lost one — reproduced by the new test against the old route). Now `vault.updateFileText` (per-path lock, `writeTextLocked` shared with `writeFileText`) + `IdempotencyCache` (2000 keys, 1 h). Tests: agent-append 6/6 (24 concurrent appends all land; 6 simultaneous same-key + retry → one line, 5+1 `deduped`; different keys same text → two; key scoped per note and API key; malformed keys ignored).
 

@@ -5,6 +5,7 @@ import * as vault from '../services/vault.js';
 import { qmd } from '../services/search.js';
 import { backlinksFor, buildLinkGraph } from '../services/links.js';
 import { parseNote } from '../services/markdown.js';
+import { IdempotencyCache, cleanIdempotencyKey } from '../services/idempotency.js';
 
 /**
  * Agent API (PRD FR-6) — REST surface for AI agents, authenticated by API key.
@@ -67,18 +68,38 @@ agentRouter.put(
   }),
 );
 
-// Append to a note (creates if missing)
+// Appends already done, per API key + note + Idempotency-Key (1 h, at most 2000).
+const appendKeys = new IdempotencyCache(2000, 60 * 60 * 1000);
+
+// Append to a note (creates if missing). Read → join → write happens under the note's
+// write lock, so concurrent appends (Hub quick notes) never drop one another. With an
+// `Idempotency-Key` header the same append arriving twice (retry, double submit, both at
+// once) is written once; the repeat answers 200 with `deduped: true`.
 agentRouter.patch(
   '/notes/*',
   requireApiKey('write'),
   asyncHandler(async (req, res) => {
     const rel = decodeURIComponent((req.params as any)[0]);
     const append = typeof req.body?.append === 'string' ? req.body.append : '';
-    const existing = (await vault.exists(rel)) ? await vault.readFileText(rel) : '';
-    const joined = existing && !existing.endsWith('\n') ? existing + '\n' + append : existing + append;
-    await vault.writeFileText(rel, joined);
-    reindex(rel);
-    res.json({ ok: true, path: rel, size: joined.length });
+    const key = cleanIdempotencyKey(req.get('Idempotency-Key'));
+    const seenKey = key ? JSON.stringify([req.apiKey?.id ?? '', rel, key]) : null;
+    let deduped = false;
+    const result = await vault.updateFileText(
+      rel,
+      (existing) => {
+        if (seenKey && appendKeys.has(seenKey)) {
+          deduped = true;
+          return null;
+        }
+        const base = existing ?? '';
+        return base && !base.endsWith('\n') ? base + '\n' + append : base + append;
+      },
+      () => {
+        if (seenKey) appendKeys.remember(seenKey); // only after the write succeeded
+      },
+    );
+    if (result.written) reindex(rel);
+    res.json({ ok: true, path: rel, size: (result.content ?? '').length, ...(deduped ? { deduped: true } : {}) });
   }),
 );
 
