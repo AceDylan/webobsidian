@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
 import { api, type NoteMatches } from '../lib/api';
-import { outline } from '../lib/markdown';
+import { outline, wikiTarget } from '../lib/headings';
 import TagsPanel from './TagsPanel';
 import Icon from './Icon';
 import { t } from '../lib/i18n';
@@ -148,7 +148,7 @@ function OutgoingPanel() {
     const out: string[] = [];
     const seen = new Set<string>();
     for (const m of content.matchAll(/!?\[\[([^\]]+?)\]\]/g)) {
-      const t = m[1].split('|')[0].split('#')[0].trim();
+      const t = m[1].split('|')[0].trim();
       if (t && !seen.has(t)) {
         seen.add(t);
         out.push(t);
@@ -160,19 +160,19 @@ function OutgoingPanel() {
   useEffect(() => {
     let stale = false;
     Promise.all(
-      targets.map((t) =>
-        api
-          .resolve(t)
-          .then((r) => [t, r.path] as const)
-          .catch(() => [t, null] as const),
-      ),
+      targets.map(async t => {
+        const { note } = wikiTarget(t);
+        if (!note) return [t, activePath] as const;
+        const r = await api.resolve(note).catch(() => null);
+        return [t, r?.path ?? null] as const;
+      }),
     ).then((pairs) => {
       if (!stale) setResolved(Object.fromEntries(pairs));
     });
     return () => {
       stale = true;
     };
-  }, [targets]);
+  }, [targets, activePath]);
 
   const links = targets.filter((t) => resolved[t] !== undefined && resolved[t] !== null);
   // /api/resolve only knows notes — an unresolved attachment embed (image/pdf/…)
@@ -208,7 +208,7 @@ function OutgoingPanel() {
           </div>
         )}
         {unresolved.map((target) => (
-          <div key={target} className="outgoing-item unresolved" onClick={() => openWikilink(target)} title={t('Not created yet — click to create')}>
+          <div key={target} className="outgoing-item unresolved" onClick={() => openWikilink(target)} title={target.includes('#') ? t('Note not found for heading: {target}', { target }) : t('Not created yet — click to create')}>
             <Icon name="file-plus" size={14} />
             <span>{target}</span>
           </div>
@@ -220,7 +220,9 @@ function OutgoingPanel() {
 
 function OutlinePanel() {
   const content = useStore((s) => s.content);
-  const heads = outline(content);
+  const path = useStore(s => s.activePath);
+  const openFile = useStore(s => s.openFile);
+  const heads = useMemo(() => path && MD_RE.test(path) ? outline(content) : [], [content, path]);
   return (
     <>
       <div className="nav-header">
@@ -229,9 +231,10 @@ function OutlinePanel() {
       <div className="sidebar-body">
         {heads.length === 0 && <div className="panel-item">{t('No headings')}</div>}
         {heads.map((h, i) => (
-          <div key={i} className="outline-item" style={{ paddingLeft: 10 + (h.level - 1) * 12 }}>
+          <button type="button" key={i} className="outline-item" style={{ paddingLeft: 10 + (h.level - 1) * 12 }}
+            onClick={() => path && void openFile(path, { heading: h })}>
             {h.text}
-          </div>
+          </button>
         ))}
       </div>
     </>

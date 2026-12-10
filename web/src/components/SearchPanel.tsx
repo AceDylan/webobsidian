@@ -32,7 +32,9 @@ function highlight(c: MatchContext): ReactNode[] {
 }
 
 export default function SearchPanel() {
-  const [q, setQ] = useState('');
+  const q = useStore(s => s.searchQuery);
+  const setQ = useStore(s => s.setSearchQuery);
+  const requestId = useStore(s => s.searchRequestId);
   const [hits, setHits] = useState<SearchHit[]>([]);
   // 'done' with no hits = nothing found; 'error' = the search itself failed (never shown as "no results").
   const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
@@ -49,7 +51,7 @@ export default function SearchPanel() {
   const [visible, setVisible] = useState(50); // render incrementally to stay smooth
   const [noteOverride, setNoteOverride] = useState<Map<string, boolean>>(new Map());
   const openFile = useStore((s) => s.openFile);
-  const searchQuery = useStore((s) => s.searchQuery);
+  const settled = useRef(-1);
   const timer = useRef<number>();
   const sentinel = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -59,11 +61,6 @@ export default function SearchPanel() {
   queryRef.current = q;
   caseRef.current = matchCase;
 
-  // adopt a query pushed from elsewhere (e.g. clicking a tag node in the graph)
-  useEffect(() => {
-    if (searchQuery) setQ(searchQuery);
-  }, [searchQuery]);
-
   useEffect(() => {
     window.clearTimeout(timer.current);
     const id = ++latest.current; // an older request still in flight is ignored from now on
@@ -72,11 +69,13 @@ export default function SearchPanel() {
       setStatus('idle');
       return;
     }
+    setHits([]);
     setStatus('loading');
     timer.current = window.setTimeout(async () => {
       try {
         const r = await api.search(q); // no limit — server returns every match
         if (id !== latest.current) return;
+        settled.current = id;
         setHits(r.hits);
         setStatus('done');
       } catch (e) {
@@ -86,8 +85,8 @@ export default function SearchPanel() {
         setStatus('error');
       }
     }, 180);
-    return () => window.clearTimeout(timer.current);
-  }, [q, attempt]);
+    return () => { window.clearTimeout(timer.current); ++latest.current; };
+  }, [q, attempt, requestId]);
 
   // Reset the render window when the result set or its ordering changes.
   useEffect(() => setVisible(50), [hits, sort, matchCase]);
@@ -95,8 +94,8 @@ export default function SearchPanel() {
   useEffect(() => {
     setMatches(new Map());
     setNoteOverride(new Map());
-    inflight.current.clear();
-  }, [q, matchCase]);
+    inflight.current = new Set();
+  }, [q, matchCase, requestId, attempt]);
   // Toggling the global collapse switch clears individual overrides.
   useEffect(() => setNoteOverride(new Map()), [collapsed]);
 
@@ -122,20 +121,22 @@ export default function SearchPanel() {
 
   // Lazily fetch highlighted match contexts for the notes currently rendered.
   useEffect(() => {
-    if (!q.trim()) return;
+    if (!q.trim() || settled.current !== latest.current) return;
+    const pending = inflight.current;
+    const run = latest.current;
     const need = shown
       .slice(0, visible)
       .map((h) => h.path)
-      .filter((p) => !matches.has(p) && !inflight.current.has(p));
+      .filter((p) => !matches.has(p) && !pending.has(p));
     if (!need.length) return;
     const batch = need.slice(0, 60);
-    batch.forEach((p) => inflight.current.add(p));
+    batch.forEach((p) => pending.add(p));
     const qAt = q;
     const caseAt = matchCase;
     api
       .searchMatches(qAt, batch, caseAt)
       .then((r) => {
-        if (qAt !== queryRef.current || caseAt !== caseRef.current) return; // stale
+        if (run !== latest.current || pending !== inflight.current || qAt !== queryRef.current || caseAt !== caseRef.current) return; // stale
         setMatches((prev) => {
           const next = new Map(prev);
           for (const m of r.matches) next.set(m.path, m);
@@ -143,8 +144,8 @@ export default function SearchPanel() {
         });
       })
       .catch(() => {})
-      .finally(() => batch.forEach((p) => inflight.current.delete(p)));
-  }, [shown, visible, q, matchCase, matches]);
+      .finally(() => batch.forEach((p) => pending.delete(p)));
+  }, [shown, visible, q, matchCase, matches, requestId]);
 
   // Load the next chunk when the sentinel at the bottom scrolls into view.
   useEffect(() => {

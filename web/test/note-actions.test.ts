@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict';
+import test, { beforeEach } from 'node:test';
+import { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { api } from '../src/lib/api';
+import { useStore, GRAPH_PATH } from '../src/lib/store';
+import { findHeading, outline } from '../src/lib/headings';
+import { consumeHeadingJump } from '../src/lib/headingJump';
+import { captureUploadOrigin, insertPendingAttachment, uploadNoteImages, type PendingAttachment } from '../src/lib/noteAttachments';
+import { selectionSearchItems } from '../src/lib/selectionSearch';
+import { MOBILE_QUERY, COMPACT_QUERY } from '../src/lib/useIsMobile';
+
+let viewport = '';
+const noop = () => {};
+(globalThis as any).window = { setTimeout: noop, clearTimeout: noop, matchMedia: (query: string) => ({ matches: viewport === query }) };
+const files = new Map<string, string>();
+let reads: string[], resolves: string[], creates: string[];
+const s = () => useStore.getState();
+function deferred<T>() {
+  let resolve!: (x: T) => void;
+  const promise = new Promise<T>(r => { resolve = r; });
+  return { promise, resolve };
+}
+beforeEach(() => {
+  files.clear(); files.set('A.md', '# A\n\n## 回滚\n\n## 回滚'); files.set('B.md', '# B');
+  reads = []; resolves = []; creates = []; viewport = '';
+  api.read = async path => {
+    reads.push(path);
+    if (!files.has(path)) throw new Error('Not found');
+    return { path, content: files.get(path)!, version: 'v1', encoding: 'utf8' };
+  };
+  api.resolve = async target => {
+    resolves.push(target);
+    return { target, path: files.has(target + '.md') ? target + '.md' : null };
+  };
+  api.write = async (path, content) => {
+    files.set(path, content);
+    return { ok: true, path, version: 'v2' };
+  };
+  useStore.setState({ activePath: null, contentPath: null, noteLoading: false, content: '', dirty: false,
+    draftOffer: null, saveBlocked: null, tree: null, tabs: [], history: [], histIndex: -1, headingJump: null,
+    viewMode: 'live', mobileDrawer: null, searchQuery: '', searchRequestId: 0, leftOpen: false, toast: '',
+    createNote: async path => { creates.push(path); } });
+});
+
+test('outline uses real Markdown headings and source lines, including CRLF/frontmatter, formatting and duplicate labels', () => {
+  const md = ['---', '# hidden', '---', '~~~', '# literal', '~~~', '  ## **回滚** ###', '',
+    '回滚', '=====', '', '## Café'].join('\r\n');
+  assert.deepEqual(outline(md).map(h => [h.text, h.level, h.line, h.occurrence]),
+    [['回滚', 2, 7, 0], ['回滚', 1, 9, 1], ['Café', 2, 12, 0]]);
+  assert.equal(findHeading(md, { text: 'Cafe\u0301' })?.line, 12);
+});
+
+for (const mode of ['reading', 'live', 'source'] as const) {
+  test(mode + ': explicit note#heading loads once; outline targets the second duplicate with the same navigator', async () => {
+    await s().openFile('B.md'); s().setViewMode(mode); s().setMobileDrawer('right');
+    await s().openWikilink('A#回滚|转到回滚');
+    assert.deepEqual(resolves, ['A']); assert.deepEqual(reads, ['B.md', 'A.md']); assert.deepEqual(creates, []);
+    assert.equal(s().activePath, 'A.md');
+    let state = EditorState.create({ doc: s().content, extensions: [EditorState.readOnly.of(mode === 'reading')] });
+    const jump = (line: number) => {
+      const pos = state.doc.line(line).from;
+      state = state.update({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'start' }) }).state;
+    };
+    assert.equal(consumeHeadingJump(s().headingJump!, state.doc.toString(), jump), true);
+    assert.equal(state.doc.lineAt(state.selection.main.head).number, 3);
+    assert.equal(s().mobileDrawer, null);
+    const second = outline(s().content)[2];
+    await s().openFile('A.md', { heading: second }); // exactly the outline button action
+    consumeHeadingJump(s().headingJump!, state.doc.toString(), jump);
+    assert.equal(state.doc.lineAt(state.selection.main.head).number, 5);
+    assert.equal(reads.length, 2);
+  });
+}
+
+test('in-note links use current unsaved text without reading, saving or creating; split-note source wins over main', async () => {
+  await s().openFile('A.md'); s().setContent('# A\n## Unsaved');
+  await s().openWikilink('#Unsaved');
+  assert.equal(s().dirty, true); assert.deepEqual(resolves, []);
+  assert.equal(consumeHeadingJump(s().headingJump!, s().content, line => assert.equal(line, 2)), true);
+  assert.equal(files.get('A.md')!.includes('Unsaved'), false);
+  await s().openWikilink('#B', 'B.md');
+  assert.equal(s().activePath, 'B.md'); assert.equal(s().headingJump?.target.text, 'B');
+  assert.deepEqual(creates, []);
+});
+
+test('missing source/target/heading (including same note) does not switch, close a drawer or create any filename', async () => {
+  await s().openFile('B.md'); s().setMobileDrawer('right');
+  for (const raw of ['Missing#回滚', 'A#Missing', '#Missing', '#']) {
+    await s().openWikilink(raw);
+    assert.match(s().toast, /not found/i);
+    assert.equal(s().activePath, 'B.md'); assert.equal(s().mobileDrawer, 'right');
+    assert.equal(s().headingJump, null);
+  }
+  assert.deepEqual(creates, []);
+  await s().openWikilink('Ordinary');
+  assert.deepEqual(creates, ['Ordinary.md']); // no change to ordinary missing note semantics
+});
+
+test('a slow wiki resolve and a late editor mount cannot steal navigation after another note opens', async () => {
+  await s().openFile('A.md');
+  const delayed = deferred<{ target: string; path: string }>();
+  api.resolve = () => delayed.promise;
+  const earlier = s().openWikilink('A#回滚');
+  await s().openFile('B.md'); delayed.resolve({ target: 'A', path: 'A.md' }); await earlier;
+  assert.equal(s().activePath, 'B.md'); assert.equal(s().headingJump, null);
+  await s().openWikilink('#B'); const old = s().headingJump!;
+  await s().openFile('A.md'); s().setMobileDrawer('right');
+  assert.equal(consumeHeadingJump(old, s().content, () => assert.fail('stale jump')), false);
+  assert.equal(s().mobileDrawer, 'right');
+});
+
+const fakeImage = { type: 'image/png', name: 'synthetic.png' } as File;
+test('switching A→B during a multi-image upload does not touch B; recorded uploads can later be inserted explicitly into A', async () => {
+  await s().openFile('A.md'); const origin = captureUploadOrigin()!;
+  const hold = deferred<{ path: string }>();
+  const pending: PendingAttachment[] = [];
+  let n = 0;
+  api.upload = () => n++ ? Promise.resolve({ path: 'attachments/2.png' }) : hold.promise;
+  const done = uploadNoteImages(origin, [fakeImage, fakeImage], (item, ok) => { assert.equal(ok, false); pending.push(item); }, e => { throw e; });
+  await s().openFile('B.md'); hold.resolve({ path: 'attachments/1.png' }); await done;
+  assert.deepEqual(pending.map(p => p.note), ['A.md', 'A.md']);
+  assert.equal(s().content, '# B'); assert.equal(s().dirty, false);
+  assert.equal(insertPendingAttachment(pending[0]), false);
+  await s().openFile('A.md'); s().setContent(s().content + '\nnew typing');
+  assert.equal(insertPendingAttachment(pending[1]), true);
+  assert.match(s().content, /new typing\n!\[\[attachments\/2.png\]\]/); assert.equal(s().content.includes('1.png'), false);
+});
+
+test('same note reopened is a different upload owner; reading/non-note/loading panes cannot take an attachment', async () => {
+  await s().openFile('A.md'); const origin = captureUploadOrigin()!;
+  const hold = deferred<{ path: string }>(); api.upload = () => hold.promise;
+  let inserted = true;
+  const done = uploadNoteImages(origin, [fakeImage], (_, ok) => { inserted = ok; }, e => { throw e; });
+  await s().openFile('B.md'); await s().openFile('A.md');
+  hold.resolve({ path: 'saved.png' }); await done;
+  assert.equal(inserted, false); assert.equal(s().dirty, false);
+  s().setViewMode('reading'); assert.equal(captureUploadOrigin(), null);
+  s().setViewMode('source'); useStore.setState({ noteLoading: true }); assert.equal(captureUploadOrigin(), null);
+  useStore.setState({ noteLoading: false, contentPath: 'B.md' }); assert.equal(captureUploadOrigin(), null);
+  useStore.setState({ activePath: GRAPH_PATH, contentPath: GRAPH_PATH }); assert.equal(captureUploadOrigin(), null);
+});
+
+test('on the original editor, attachment completion preserves typing and a failed upload never inserts a link', async () => {
+  await s().openFile('A.md'); const origin = captureUploadOrigin()!;
+  const hold = deferred<{ path: string }>();
+  let n = 0;
+  api.upload = () => n++ ? Promise.reject(new Error('offline')) : hold.promise;
+  let successes = 0, failures = 0;
+  const done = uploadNoteImages(origin, [fakeImage, fakeImage], (_, ok) => { assert.equal(ok, true); successes++; },
+    err => { assert.match(String(err), /offline/); failures++; });
+  s().setContent('typed during upload'); hold.resolve({ path: 'attachments/only.png' }); await done;
+  assert.equal(s().content, 'typed during upload\n![[attachments/only.png]]\n');
+  assert.equal(successes, 1); assert.equal(failures, 1);
+});
+
+for (const screen of [MOBILE_QUERY, COMPACT_QUERY, 'desktop']) {
+  test('selected-text entry sends the whole query and issues fresh requests: ' + screen, () => {
+    viewport = screen; const sel = '前段文字 ' + 'very long query '.repeat(3) + ' 原样保留';
+    const [action] = selectionSearchItems(sel);
+    assert.equal(selectionSearchItems(' \n ').length, 0);
+    assert.ok(!action.label.includes('原样保留'));
+    action.onClick!(); assert.equal(s().leftPanel, 'search'); assert.equal(s().leftOpen, true);
+    assert.equal(s().mobileDrawer, screen === 'desktop' ? null : 'left');
+    assert.equal(s().searchQuery, sel); assert.equal(s().searchRequestId, 1);
+    s().setSearchQuery('intervening typing'); action.onClick!(); action.onClick!();
+    assert.equal(s().searchQuery, sel); assert.equal(s().searchRequestId, 3);
+  });
+}

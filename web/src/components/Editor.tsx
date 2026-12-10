@@ -8,6 +8,8 @@ import { languages } from '@codemirror/language-data';
 import { syntaxHighlighting } from '@codemirror/language';
 import { obsidianHighlightStyle } from '../lib/highlight';
 import { useStore } from '../lib/store';
+import { selectionSearchItems } from '../lib/selectionSearch';
+import { consumeHeadingJump } from '../lib/headingJump';
 import type { TreeNode } from '../lib/api';
 import { obsidianKeymap } from '../lib/editorCommands';
 import { suggesterPlugin, setLinkSuggestFiles, setTagSuggestTags } from '../lib/suggest';
@@ -66,7 +68,7 @@ export default function Editor() {
   const viewMode = useStore((s) => s.viewMode);
   const openWikilink = useStore((s) => s.openWikilink);
   const openContextMenu = useStore((s) => s.openContextMenu);
-  const setLeftPanel = useStore((s) => s.setLeftPanel);
+  const headingJump = useStore(s => s.headingJump);
   const tree = useStore((s) => s.tree);
 
   useEffect(() => {
@@ -93,7 +95,7 @@ export default function Editor() {
       if (!note) return null;
       const stripped = note.content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
       const html = await renderMarkdown(stripped, { rawUrl: (p) => api.rawUrl(p), resolveEmbed });
-      return { html };
+      return { html, path: note.path };
     });
   }, [openContextMenu]);
 
@@ -229,12 +231,7 @@ export default function Editor() {
         { label: 'Copy', onClick: copy },
         { label: 'Paste', onClick: paste },
         { label: 'Select all', onClick: selectAll },
-        ...(sel
-          ? [
-              { label: '', separator: true },
-              { label: `Search for “${sel.slice(0, 24)}”`, icon: 'search', onClick: () => setLeftPanel('search') },
-            ]
-          : []),
+        ...selectionSearchItems(sel),
       ],
     });
   };
@@ -347,6 +344,17 @@ export default function Editor() {
       ],
     });
   }, [viewMode, activePath]);
+
+  // After the new editor is mounted and its document is synced. Reading, live,
+  // and source all use the same document positions, including offscreen headings.
+  useEffect(() => {
+    const v = view.current;
+    if (!v || !headingJump || headingJump.path !== activePath) return;
+    consumeHeadingJump(headingJump, v.state.doc.toString(), line => {
+      const pos = v.state.doc.line(line).from;
+      v.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'start' }) });
+    });
+  }, [headingJump, activePath, content]);
 
   // Debounced autosave.
   useEffect(() => {

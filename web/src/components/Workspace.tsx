@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useStore, GRAPH_PATH, type ContextMenuItem } from '../lib/store';
 import { api } from '../lib/api';
+import { captureUploadOrigin, insertPendingAttachment, uploadNoteImages, type PendingAttachment } from '../lib/noteAttachments';
 import Editor from './Editor';
 import Preview from './Preview';
 import GraphTab from './GraphTab';
@@ -74,8 +75,9 @@ export default function Workspace() {
   const splitPath = useStore((s) => s.splitPath);
   const splitContent = useStore((s) => s.splitContent);
   const closeSplit = useStore((s) => s.closeSplit);
-  const content = useStore((s) => s.content);
-  const setContent = useStore((s) => s.setContent);
+  const [pending, setPending] = useState<PendingAttachment[]>([]);
+  const editablePath = useStore(s => !s.noteLoading && s.activePath === s.contentPath && s.viewMode !== 'reading'
+    && !s.draftOffer && !s.saveBlocked ? s.activePath : null);
   const notify = useStore((s) => s.notify);
   const toggleLeft = useStore((s) => s.toggleLeft);
   const toggleRight = useStore((s) => s.toggleRight);
@@ -269,33 +271,24 @@ export default function Workspace() {
     openContextMenu({ x: Math.round(rect.right) - 220, y: Math.round(rect.bottom) + 6, items });
   };
 
-  // Paste / drop image → upload to attachments and insert an embed.
-  const handleFiles = async (files: FileList | File[]) => {
-    for (const file of Array.from(files)) {
-      if (!file.type.startsWith('image/')) continue;
-      try {
-        const { path } = await api.upload(file);
-        // The text as it is now (typing may have continued during the upload).
-        setContent(`${useStore.getState().content}\n![[${path}]]\n`);
-        notify(`Inserted ${path}`);
-      } catch (e: any) {
-        notify(e.message);
-      }
-    }
+  // Capture on the editable main pane, before CodeMirror can also interpret
+  // the image as dropped text. Never intercept the canvas or the read-only split.
+  const handleImages = (e: React.SyntheticEvent, files: FileList) => {
+    if (!activePath || !isMd || activeIsFolder) return;
+    const images = Array.from(files).filter(f => f.type.startsWith('image/'));
+    if (!images.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const origin = captureUploadOrigin();
+    if (!origin || origin.note !== activePath) { notify(t('Open an editable note to insert an image.')); return; }
+    void uploadNoteImages(origin, images, (item, inserted) => {
+      if (inserted) notify(t('Inserted {path}', { path: item.path }));
+      else setPending(prev => [...prev, item]);
+    }, err => notify(err instanceof Error ? err.message : t('Upload failed')));
   };
-  const onPaste = (e: React.ClipboardEvent) => {
-    const imgs = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'));
-    if (imgs.length) {
-      e.preventDefault();
-      handleFiles(imgs);
-    }
-  };
-  const onDrop = (e: React.DragEvent) => {
-    if (e.dataTransfer.files.length) {
-      e.preventDefault();
-      handleFiles(e.dataTransfer.files);
-    }
-  };
+
+  const item = pending[0];
+  const dismiss = () => setPending(prev => prev.filter(p => p !== item));
 
   const tabsRef = useRef<HTMLDivElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
@@ -313,7 +306,7 @@ export default function Workspace() {
   }, [activePath, tabs.length]);
 
   return (
-    <div className="workspace" onPaste={onPaste} onDrop={onDrop} onDragOver={(e) => e.preventDefault()}>
+    <div className="workspace">
       <div className="tab-bar">
         <span
           className="tab-new tab-ctl"
@@ -430,6 +423,25 @@ export default function Workspace() {
 
       {activePath && activePath !== GRAPH_PATH && !activeIsFolder && <NoteNotice />}
 
+      {item && (
+        <div className="note-notice" role="status">
+          <span className="note-notice-text">
+            {t('Uploaded {path}. To insert it, return to {note} in edit mode.', { path: item.path, note: item.note })}
+            {pending.length > 1 && ` (${pending.length})`}
+          </span>
+          <span className="note-notice-actions">
+            <button className="btn" disabled={editablePath !== item.note} onClick={() => {
+              if (insertPendingAttachment(item)) dismiss();
+            }}>{t('Insert in {note}', { note: item.note })}</button>
+            <button className="btn secondary" onClick={async () => {
+              try { await navigator.clipboard.writeText(`![[${item.path}]]`); notify(t('Copied')); }
+              catch { notify(`![[${item.path}]]`, 0); }
+            }}>{t('Copy embed')}</button>
+            <button className="btn secondary" onClick={dismiss}>{t('Dismiss')}</button>
+          </span>
+        </div>
+      )}
+
       <div className={`editor-area ${splitDirection === 'down' ? 'split-down' : ''}`}>
         {!activePath && <EmptyWorkspace isMobile={isMobile} drawers={drawers} />}
         {activePath === GRAPH_PATH && (
@@ -443,7 +455,10 @@ export default function Workspace() {
           </div>
         )}
         {activePath && activePath !== GRAPH_PATH && !activeIsFolder && (
-          <div className="pane main-pane">
+          <div className="pane main-pane"
+            onPasteCapture={e => handleImages(e, e.clipboardData.files)}
+            onDropCapture={e => handleImages(e, e.dataTransfer.files)}
+            onDragOver={e => { if (isMd && e.dataTransfer.types.includes('Files')) e.preventDefault(); }}>
             <EditorPane />
           </div>
         )}
@@ -456,7 +471,7 @@ export default function Workspace() {
                 <Icon name="x" size={16} />
               </button>
             </div>
-            <Preview source={splitContent} />
+            <Preview source={splitContent} sourcePath={splitPath} />
           </div>
         )}
       </div>

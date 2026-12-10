@@ -3,6 +3,7 @@ import { highlightCode, classHighlighter } from '@lezer/highlight';
 import { LanguageDescription } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { useStore } from '../lib/store';
+import { selectionSearchItems } from '../lib/selectionSearch';
 import { renderMarkdown } from '../lib/markdown';
 import { calloutIconSvg } from '../lib/callouts';
 import { openLightbox } from '../lib/imageLightbox';
@@ -89,13 +90,12 @@ function setupHtmlPreview(codeEl: HTMLElement): void {
   });
 }
 
-export default function Preview({ source }: { source?: string }) {
+export default function Preview({ source, sourcePath }: { source?: string; sourcePath?: string }) {
   const storeContent = useStore((s) => s.content);
   const content = source ?? storeContent;
   const activePath = useStore((s) => s.activePath);
   const openWikilink = useStore((s) => s.openWikilink);
   const openContextMenu = useStore((s) => s.openContextMenu);
-  const setLeftPanel = useStore((s) => s.setLeftPanel);
   const [html, setHtml] = useState('');
 
   useEffect(() => {
@@ -199,7 +199,7 @@ export default function Preview({ source }: { source?: string }) {
     if (target) {
       e.preventDefault();
       const link = target.getAttribute('data-wikilink');
-      if (link) openWikilink(link);
+      if (link) openWikilink(link, source !== undefined ? (sourcePath ?? null) : activePath);
       return;
     }
     // An external link opens in a new tab, as in the editor: followed in place it would
@@ -223,9 +223,7 @@ export default function Preview({ source }: { source?: string }) {
       y: e.clientY,
       items: [
         { label: 'Copy', icon: 'file-text', onClick: () => sel && navigator.clipboard.writeText(sel).catch(() => {}) },
-        ...(sel
-          ? [{ label: `Search for “${sel.slice(0, 24)}”`, icon: 'search', onClick: () => setLeftPanel('search') }]
-          : []),
+        ...selectionSearchItems(sel),
         { label: '', separator: true },
         { label: 'Select all', onClick: () => {
             const r = document.createRange();

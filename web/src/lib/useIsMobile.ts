@@ -10,6 +10,11 @@ export const MOBILE_QUERY = '(max-width: 768px)';
  */
 export const COMPACT_QUERY = '(min-width: 768.02px) and (max-width: 899.98px)';
 
+export function usesDrawerLayout(): boolean {
+  return typeof window !== 'undefined' && !!window.matchMedia &&
+    (window.matchMedia(MOBILE_QUERY).matches || window.matchMedia(COMPACT_QUERY).matches);
+}
+
 function useMedia(query: string): boolean {
   const [matches, setMatches] = useState(
     () => typeof window !== 'undefined' && window.matchMedia(query).matches,

@@ -3,6 +3,8 @@ import { api, ApiError, type TreeNode, type ShareRecord } from './api';
 import { findNode } from './tree';
 import { clearDraft, readDraft, writeDraft, type Draft } from './drafts';
 import { t } from './i18n';
+import { findHeading, wikiTarget, type HeadingTarget } from './headings';
+import { usesDrawerLayout } from './useIsMobile';
 
 /** Per-tab id so we can ignore the echo of our own server-pushed state change. */
 export const CLIENT_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -23,6 +25,8 @@ export interface Tab {
 }
 
 export interface OpenFileOptions {
+  /** Open only if the note contains the requested heading. */
+  heading?: HeadingTarget;
   /** The Hub supplied a canonical note path, not an Obsidian-style link. */
   exactNote?: boolean;
 }
@@ -179,6 +183,8 @@ interface AppState {
   setRightPanel: (p: 'backlinks' | 'outgoing' | 'tags' | 'outline') => void;
   /** Query pushed into the search panel (e.g. clicking a tag node in the graph). */
   searchQuery: string;
+  searchRequestId: number;
+  setSearchQuery: (q: string) => void;
   searchFor: (q: string) => void;
   leftOpen: boolean;
   rightOpen: boolean;
@@ -232,7 +238,8 @@ interface AppState {
    * cannot be read (e.g. 404).
    */
   openFile: (path: string, opts?: OpenFileOptions) => Promise<boolean>;
-  openWikilink: (target: string) => Promise<void>;
+  headingJump: { path: string; generation: number; target: HeadingTarget } | null;
+  openWikilink: (target: string, sourcePath?: string | null) => Promise<void>;
   /**
    * Close a tab. Closing the active tab saves first (resolves false and keeps the tab
    * when that fails) and then shows the last remaining tab with its own text.
@@ -344,6 +351,11 @@ function pushHistory(s: { history: string[]; histIndex: number }, path: string):
  * `activePath` / `content` always change together.
  */
 let navSeq = 0;
+export const noteGeneration = () => navSeq;
+let wikiSeq = 0;
+function missingHeading(target: HeadingTarget) {
+  useStore.getState().notify(t('Heading not found: {heading}', { heading: target.text || '#' }));
+}
 /** Saves run one at a time: two PUTs from the same base version would conflict with each other. */
 let saveChain: Promise<unknown> = Promise.resolve();
 /** The toast the last failed save showed (cleared again once a save succeeds). */
@@ -389,6 +401,7 @@ function draftFor(path: string, content: string): Draft | null {
 /** The store fields that show `path` with its own text — always set together. */
 function viewOf(path: string, v: LoadedView) {
   return {
+    headingJump: null,
     activePath: path,
     contentPath: path,
     content: v.content,
@@ -401,6 +414,7 @@ function viewOf(path: string, v: LoadedView) {
 }
 
 const EMPTY_VIEW = {
+  headingJump: null,
   activePath: null,
   contentPath: null,
   content: '',
@@ -725,7 +739,12 @@ export const useStore = create<AppState>()(
       rightPanel: 'backlinks',
       setRightPanel: (p) => set({ rightPanel: p, rightOpen: true }),
       searchQuery: '',
-      searchFor: (q) => set({ searchQuery: q, leftPanel: 'search', leftOpen: true }),
+      searchRequestId: 0,
+      setSearchQuery: searchQuery => set({ searchQuery }),
+      searchFor: (q) => set(s => ({
+        searchQuery: q, searchRequestId: s.searchRequestId + 1, leftPanel: 'search', leftOpen: true,
+        ...(usesDrawerLayout() ? { mobileDrawer: 'left' as const } : {}),
+      })),
       leftOpen: true,
       rightOpen: true,
       toggleLeft: () => set((s) => ({ leftOpen: !s.leftOpen })),
@@ -812,15 +831,33 @@ export const useStore = create<AppState>()(
         }
       },
 
-      openFile: async (path, opts) => {
-        if (path === GRAPH_PATH && !opts?.exactNote) return get().openGraph();
+      headingJump: null,
+      openFile: async (path, opts = {}) => {
+        const heading = opts.heading;
+        if (heading && !/\.(md|markdown)$/i.test(path)) { missingHeading(heading); return false; }
+        if (path === GRAPH_PATH && !opts.exactNote) return get().openGraph();
+        const current = get();
+        if (heading && !opts.exactNote && current.activePath === path && current.contentPath === path) {
+          // The current editor is authoritative, including unsaved headings.
+          ++wikiSeq; // a pending slower wikilink must not steal this outline click
+          if (!findHeading(current.content, heading)) {
+            set({ headingJump: null }); missingHeading(heading); return false;
+          }
+          const generation = current.noteLoading ? ++navSeq : navSeq;
+          set({ headingJump: { path, generation, target: heading }, noteLoading: false });
+          return true;
+        }
         const seq = ++navSeq;
         set({ noteLoading: true }); // the current note is read-only while the next one loads
         try {
           // Resolve Hub targets before flushing: a stale link must not consume the
           // active note's draft or create a tab. Reuse this exact read on success.
-          const exact = opts?.exactNote ? await readView(path, true) : null;
+          const exact = opts.exactNote || heading ? await readView(path, true) : null;
           if (seq !== navSeq) return false;
+          if (heading && (!exact || !findHeading(exact.content, heading))) {
+            missingHeading(heading);
+            return false; // keep the original draft, tab, history and mobile drawer
+          }
           const before = get();
           if (before.dirty) {
             if (before.activePath === path && before.contentPath === path) {
@@ -840,27 +877,37 @@ export const useStore = create<AppState>()(
           set((s) => {
             const tabs = s.tabs.find((t) => t.path === path) ? s.tabs : [...s.tabs, { path, title }];
             const recent = isFolder ? s.recent : [path, ...s.recent.filter((p) => p !== path)].slice(0, 20);
-            return { tabs, recent, ...viewOf(path, loaded), ...pushHistory(s, path) };
+            return { tabs, recent, ...viewOf(path, loaded), ...pushHistory(s, path),
+              headingJump: heading ? { path, generation: seq, target: heading } : null };
           });
           return true;
         } finally {
           if (seq === navSeq && get().noteLoading) set({ noteLoading: false });
         }
+
       },
 
-      openWikilink: async (target) => {
+      openWikilink: async (raw, sourcePath = get().activePath) => {
+        const { note, heading } = wikiTarget(raw);
+        const intent = ++wikiSeq;
+        const origin = navSeq;
         try {
-          const { path } = await api.resolve(target);
-          if (path) await get().openFile(path);
-          else {
-            // Only append `.md` when the target has no extension at all — a target
-            // like `Foo.canvas` must stay `Foo.canvas`, not become `Foo.canvas.md`.
-            const hasExt = /\.[^./]+$/.test(target);
-            const newPath = hasExt ? target : `${target}.md`;
-            await get().createNote(newPath, `# ${target.replace(/\.md$/, '')}\n`);
+          const path = note ? (await api.resolve(note)).path : sourcePath;
+          if (intent !== wikiSeq || origin !== navSeq) return;
+          if (heading) {
+            if (!path || !/\.(md|markdown)$/i.test(path)) {
+              get().notify(t('Note not found for heading: {target}', { target: raw }));
+              return;
+            }
+            await get().openFile(path, { heading });
+          } else if (path) {
+            await get().openFile(path);
+          } else if (note) {
+            const hasExt = /\.[^./]+$/.test(note);
+            await get().createNote(hasExt ? note : `${note}.md`, `# ${note.replace(/\.md$/, '')}\n`);
           }
-        } catch {
-          /* ignore */
+        } catch (error) {
+          if (intent === wikiSeq) get().notify(error instanceof Error ? error.message : t('Could not load the note'));
         }
       },
 

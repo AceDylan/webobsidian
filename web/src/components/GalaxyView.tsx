@@ -357,7 +357,7 @@ export default function GalaxyView() {
             <div className="galaxy-content">
               {!detail || detail.id !== note.id ? <p className="galaxy-summary">{t('Loading summary…')}</p>
                 : 'error' in detail ? <p className="galaxy-summary">{t('Summary unavailable. You can still open this note.')}</p>
-                : detail.content.trim() ? <Preview source={detail.content} /> : <p className="galaxy-summary">{t('This note is empty.')}</p>}
+                : detail.content.trim() ? <Preview source={detail.content} sourcePath={note.id} /> : <p className="galaxy-summary">{t('This note is empty.')}</p>}
             </div>
           </div>
         </aside>

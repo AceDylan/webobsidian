@@ -23,8 +23,8 @@ import { t } from './i18n';
  * markup across the line. (PRD FR-2)
  */
 
-let openLink: (target: string) => void = () => {};
-export function setLivePreviewLinkHandler(fn: (target: string) => void) {
+let openLink: (target: string, sourcePath?: string) => void = () => {};
+export function setLivePreviewLinkHandler(fn: (target: string, sourcePath?: string) => void) {
   openLink = fn;
 }
 
@@ -154,7 +154,6 @@ class MdLinkWidget extends WidgetType {
     a.onmousedown = (e) => {
       e.preventDefault();
       if (external) window.open(this.href, '_blank', 'noopener');
-      else if (this.href.startsWith('#')) { /* in-note anchor — no-op */ }
       else openLink(this.href.replace(/\.(md|markdown)$/i, ''));
     };
     return a;
@@ -450,8 +449,8 @@ class HrWidget extends WidgetType {
 
 // Injected from Editor.tsx: resolves a wikilink target and returns rendered,
 // sanitized HTML (api.resolve + renderMarkdown — same pipeline as Reading view).
-let noteEmbedProvider: (target: string) => Promise<{ html: string } | null> = async () => null;
-export function setLivePreviewNoteEmbedProvider(fn: (target: string) => Promise<{ html: string } | null>) {
+let noteEmbedProvider: (target: string) => Promise<{ html: string; path: string } | null> = async () => null;
+export function setLivePreviewNoteEmbedProvider(fn: (target: string) => Promise<{ html: string; path: string } | null>) {
   noteEmbedProvider = fn;
 }
 
@@ -502,7 +501,7 @@ class NoteEmbedWidget extends WidgetType {
         if (!a) return;
         e.preventDefault();
         const t = a.getAttribute('data-wikilink');
-        if (t) openLink(t);
+        if (t) openLink(t, res.path);
       });
     });
     return box;
