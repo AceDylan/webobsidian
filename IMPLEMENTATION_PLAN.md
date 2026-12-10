@@ -1438,9 +1438,11 @@ Cập nhật lần cuối: 2026-12-10 (Phase 37 — vault safety, rename with li
 - [x] M37.3 Git sync target checks. Test `git-sync-target`.
 - [x] M37.4 Heading/block navigation, AND search fields, note-bound attachments, exact Hub open. Tests `note-actions`, `note-safety`, `search-fields`, `hub-note`.
 - [x] M37.5 Review fixes: rename dialog dressed like the other modals, full-screen history/settings on phones, modal text colour in light themes.
-- [~] M37.6 CI image, deploy, production checks, rollback.
+- [x] M37.6 CI image, deploy, production checks, rollback.
 
 ### 2026-12-10 — Phase 37
 - Merged all nine commits of `dot/vault-safety-and-navigation-20261210`. Review found the rename dialog attached to `<body>`, outside the `.theme-*` element that defines every colour variable, with native buttons: it now is a `.modal-bg` dialog with the normal card, so every theme and the cinematic effect apply. Pre-existing phone bug fixed on the way: the desktop size of `.version-history` came after the phone rules, so "Restore this version" was off screen.
 - Local validation: typecheck server + web clean; server 74 passed / 1 skipped; web 97/97. Browser on a copy of sample-vault: the Phase 36 suite 77/77, plus rename dialog, outline, attachment bar and history in neural / halo-light / obsidian-light at 1440×900, 771×835 and 390×844.
 - Alpine (the runtime image) has no `renameat2` wrapper in musl 3.24; the raw-syscall branch of the move helper was run in that image on an ext4 bind mount: occupied file and occupied empty folder → refused, free target → moved, missing source → reported.
+- Production: `32c9aba`, Docker Image CI run `48495803074` succeeded (`sha256:645152f1…`). `/opt/webobsidian/docker-compose.yml` now mounts the vault with `create_host_path: false`; only WebObsidian was recreated: healthy, 0 restarts, 202 notes restored from the existing index (format unchanged), `/api/v1/health` announces `conditionalNoteWrites`, unauthenticated file/git/notes APIs 401, the move helper refuses an occupied target inside the container, the vault's own Git tree stayed clean. Git sync is disabled here, so the new target checks do not affect this deployment.
+- Rollback (index format unchanged, nothing to delete): `docker tag webobsidian:rollback-pre-20261210 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian`. Roll Bookmark Hub back as well if its todo mirror is in use: the new Hub refuses to mirror to a server without `conditionalNoteWrites`.
