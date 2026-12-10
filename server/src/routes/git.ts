@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { asyncHandler } from '../middleware/error.js';
 import { requireAuth } from '../middleware/auth.js';
 import * as git from '../services/git.js';
+import { qmd } from '../services/search.js';
+import { updateLinkGraphForFile } from '../services/links.js';
 
 export const gitRouter = Router();
 gitRouter.use(requireAuth);
@@ -11,7 +13,7 @@ gitRouter.get('/status', asyncHandler(async (_req, res) => res.json(await git.st
 gitRouter.get(
   '/log',
   asyncHandler(async (req, res) => {
-    const path = String(req.query.path ?? '').trim();
+    const path = typeof req.query.path === 'string' ? req.query.path : '';
     if (!path) return res.status(400).json({ error: 'path required' });
     res.json({ commits: await git.log(path) });
   }),
@@ -20,10 +22,26 @@ gitRouter.get(
 gitRouter.get(
   '/show',
   asyncHandler(async (req, res) => {
-    const hash = String(req.query.hash ?? '').trim();
-    const path = String(req.query.path ?? '').trim();
+    const hash = typeof req.query.hash === 'string' ? req.query.hash : '';
+    const path = typeof req.query.path === 'string' ? req.query.path : '';
     if (!hash || !path) return res.status(400).json({ error: 'hash and path required' });
-    res.json({ content: await git.showFile(hash, path) });
+    res.json({ path, hash, content: await git.showFile(hash, path) });
+  }),
+);
+
+gitRouter.post(
+  '/restore',
+  asyncHandler(async (req, res) => {
+    const { hash, path, expectedVersion } = req.body ?? {};
+    if (typeof hash !== 'string' || typeof path !== 'string' || !hash || !path) {
+      return res.status(400).json({ error: 'hash and path required' });
+    }
+    const restored = await git.restoreFile(hash, path, expectedVersion);
+    // Same post-write hooks as an editor save, only after the conditional write succeeds.
+    void qmd.upsert(path).catch(() => {});
+    if (/\.(md|markdown)$/i.test(path)) void updateLinkGraphForFile(path).catch(() => {});
+    git.scheduleAutoCommitOnSave();
+    res.json(restored);
   }),
 );
 

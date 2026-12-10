@@ -313,6 +313,10 @@ const ZH: Record<string, string> = {
   'Restore this version? The current content will be overwritten.': '恢复到这个版本？当前内容会被覆盖。',
   'Restored earlier version': '已恢复到之前的版本',
   'Restore failed': '恢复失败',
+  'The note changed elsewhere. Reopen the note to review its latest content before restoring.':
+    '笔记已在别处更改，本次未恢复。请重新打开笔记，确认最新内容后再恢复历史版本。',
+  'Restore paused. Review your current note and any draft, then reopen its history.':
+    '恢复已暂停。请先确认当前笔记和未保存的草稿，再重新打开版本历史。',
   'Version history': '历史版本',
   Close: '关闭',
   'Loading…': '加载中…',

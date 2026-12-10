@@ -230,7 +230,12 @@ export const api = {
   gitLog: (path: string) =>
     req<{ commits: GitCommit[] }>(`/api/git/log?path=${encodeURIComponent(path)}`),
   gitShow: (hash: string, path: string) =>
-    req<{ content: string }>(`/api/git/show?hash=${encodeURIComponent(hash)}&path=${encodeURIComponent(path)}`),
+    req<{ path: string; hash: string; content: string }>(`/api/git/show?hash=${encodeURIComponent(hash)}&path=${encodeURIComponent(path)}`),
+
+  gitRestore: (hash: string, path: string, expectedVersion: string) =>
+    req<{ path: string; hash: string; content: string; version: string }>('/api/git/restore', {
+      method: 'POST', body: JSON.stringify({ hash, path, expectedVersion }),
+    }),
 
   // api keys
   listKeys: () => req<{ keys: any[] }>('/api/keys/'),

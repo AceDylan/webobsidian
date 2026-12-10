@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { simpleGit, type SimpleGit, type StatusResult } from 'simple-git';
 import { getSettings } from './settings.js';
-import { getVaultRoot } from './vault.js';
+import { getVaultRoot, isTextFile, resolveInVault, writeFileText } from './vault.js';
 import { redactUrlCreds } from '../lib/redact.js';
 
 /** GitHub-native sync with Git LFS support (PRD FR-4). */
@@ -249,32 +249,66 @@ export interface GitCommit {
   author: string;
 }
 
-/**
- * Recent commits touching `filePath` (vault-relative), newest first. Returns []
- * when the vault isn't a git repo or the file has no history yet — the version
- * history UI treats that as "no versions".
- */
-export async function log(filePath: string, limit = 50): Promise<GitCommit[]> {
-  const g = await git();
-  if (!(await isRepo(g))) return [];
-  try {
-    const res = await g.log({ file: filePath, maxCount: limit });
-    return res.all.map((c) => ({
-      hash: c.hash,
-      date: c.date,
-      message: c.message,
-      author: c.author_name,
-    }));
-  } catch {
-    return [];
+/** Keep the displayed note, Git's literal tree path and the vault write target identical. */
+async function checkHistoryPath(filePath: string): Promise<void> {
+  if (!filePath || filePath.includes('\\') || filePath.includes('\0') ||
+      filePath.split('/').some(part => !part || part === '.' || part === '..')) {
+    throw Object.assign(new Error('Expected a vault-relative file path'), { status: 400 });
   }
+  await resolveInVault(filePath);
 }
 
-/** File contents at a specific commit (`git show <hash>:<path>`). */
-export async function showFile(hash: string, filePath: string): Promise<string> {
+export async function log(filePath: string, limit = 50): Promise<GitCommit[]> {
+  await checkHistoryPath(filePath);
   const g = await git();
-  // simple-git's show() takes the pathspec as one element; `<hash>:<path>`.
-  return g.show([`${hash}:${filePath}`]);
+  if (!(await isRepo(g)) || (await g.raw(['rev-parse', '--show-prefix'])) !== '') return [];
+  // Do not follow a rename: an older name isn't the exact path this dialog can restore.
+  // No HEAD yet is normal in a newly initialized vault.
+  if (!(await g.revparse(['--verify', '--quiet', 'HEAD']).catch(() => ''))) return [];
+  const res = await g.log([`--max-count=${limit}`, '--', `:(literal)${filePath}`]);
+  return res.all.map((c) => ({
+    hash: c.hash,
+    date: c.date,
+    message: c.message,
+    author: c.author_name,
+  }));
+}
+
+const objectId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const missingVersion = () => Object.assign(new Error('This version of the file is unavailable'), { status: 404 });
+
+/** Read the exact regular text blob. Never treat Git diagnostics, a directory
+ *  listing, a binary attachment, or an LFS pointer as editable note text. */
+export async function showFile(hash: string, filePath: string): Promise<string> {
+  await checkHistoryPath(filePath);
+  if (!objectId.test(hash)) throw Object.assign(new Error('Expected a full commit ID'), { status: 400 });
+  if (!isTextFile(filePath)) throw Object.assign(new Error('Only text file versions can be restored'), { status: 415 });
+  const g = await git();
+  if (!(await isRepo(g)) || (await g.raw(['rev-parse', '--show-prefix'])) !== '') throw missingVersion();
+  if ((await g.catFile(['-t', hash]).catch(() => '')).trim() !== 'commit') throw missingVersion();
+  const entry = await g.raw(['ls-tree', '-z', hash, '--', `:(literal)${filePath}`]);
+  const tab = entry.indexOf('\t');
+  const [mode, kind, oid] = entry.slice(0, tab).split(' ');
+  if (tab < 0 || entry.slice(tab + 1) !== filePath + '\0' || !/^100(?:644|755)$/.test(mode) ||
+      kind !== 'blob' || !objectId.test(oid)) throw missingVersion();
+  const bytes: Buffer = await g.binaryCatFile(['blob', oid]);
+  const content = bytes.toString('utf8');
+  if (content.includes('\0') || !Buffer.from(content, 'utf8').equals(bytes) ||
+      /^version https:\/\/git-lfs\.github\.com\/spec\/v1\r?\n/.test(content)) {
+    throw Object.assign(new Error('This version is not a UTF-8 text file'), { status: 415 });
+  }
+  return content;
+}
+
+export function restoreFile(hash: string, filePath: string, expectedVersion: string) {
+  if (typeof expectedVersion !== 'string' || !expectedVersion.length) {
+    throw Object.assign(new Error('expectedVersion required'), { status: 400 });
+  }
+  return withGitLock(async () => {
+    const content = await showFile(hash, filePath);
+    const { version } = await writeFileText(filePath, content, expectedVersion);
+    return { path: filePath, hash, version, content };
+  });
 }
 
 async function pullImpl(): Promise<string> {

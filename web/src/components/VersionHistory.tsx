@@ -1,60 +1,59 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../lib/store';
-import { api, type GitCommit } from '../lib/api';
+import { api, ApiError, type GitCommit } from '../lib/api';
 import Icon from './Icon';
+import { HistorySelection, restoredEditorPatch, sameCleanEditor, type Preview } from '../lib/historyRestore';
 import { t } from '../lib/i18n';
 
 /** Git-backed version history for a single note (PRD FR-4 / FR-7). Lists the
  *  commits that touched the file and lets you preview/restore an older version. */
 export default function VersionHistory() {
   const path = useStore((s) => s.versionHistoryPath);
+  return path ? <HistoryDialog key={path} path={path} /> : null;
+}
+
+function HistoryDialog({ path }: { path: string }) {
   const close = useStore((s) => s.setVersionHistory);
   const notify = useStore((s) => s.notify);
-  const activePath = useStore((s) => s.activePath);
-
   const [commits, setCommits] = useState<GitCommit[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [preview, setPreview] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [preview, setPreview] = useState<Preview>(null);
+  const [session] = useState(() => {
+    const s = useStore.getState();
+    return new HistorySelection(path, s.activePath === path && s.contentPath === path ? s.contentVersion : null, setPreview);
+  });
+  const eligible = useStore((s) => sameCleanEditor(s, path, session.baseVersion));
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [conflict, setConflict] = useState(false);
 
   useEffect(() => {
-    if (!path) return;
-    setLoading(true);
-    setError('');
-    setSelected(null);
-    setPreview('');
-    api
-      .gitLog(path)
-      .then((r) => {
-        setCommits(r.commits);
-        if (r.commits[0]) setSelected(r.commits[0].hash);
-      })
-      .catch((e) => setError(e.message || t('Failed to load history')))
-      .finally(() => setLoading(false));
-  }, [path]);
-
-  useEffect(() => {
-    if (!path || !selected) return;
-    api
-      .gitShow(selected, path)
-      .then((r) => setPreview(r.content))
-      .catch(() => setPreview(t('(could not load this version)')));
-  }, [path, selected]);
-
-  if (!path) return null;
+    let live = true;
+    api.gitLog(path).then((r) => {
+      if (!live) return;
+      setCommits(r.commits);
+      if (r.commits.length) void session.select(r.commits[0].hash);
+    }).catch((e) => {
+      if (live) setError(e.message || t('Failed to load history'));
+    }).finally(() => { if (live) setLoading(false); });
+    return () => { live = false; session.invalidate(); };
+  }, [path, session]);
 
   const restore = async () => {
-    if (!selected) return;
-    if (!confirm(t('Restore this version? The current content will be overwritten.'))) return;
+    if (conflict) return;
     try {
-      await api.write(path, preview);
-      // The restore replaced the file on purpose: show it, dropping any unsaved edits.
-      if (path === activePath) await useStore.getState().reloadActive();
+      const result = await session.restore(preview, () => {
+        const s = useStore.getState();
+        return s.versionHistoryPath === path && sameCleanEditor(s, path, session.baseVersion);
+      }, () => confirm(t('Restore this version? The current content will be overwritten.')));
+      if (!result) return;
+      // Apply the acknowledged bytes only to the same unchanged editor. Never
+      // invoke reloadActive(): it deliberately discards drafts and may now target another note.
+      useStore.setState(s => restoredEditorPatch(s, session.baseVersion, result.saved));
       notify(t('Restored earlier version'));
-      close(null);
-    } catch (e: any) {
-      notify(e.message || t('Restore failed'));
+      if (result.dialogStillOpen && useStore.getState().versionHistoryPath === path) close(null);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) setConflict(true);
+      else notify(e instanceof Error ? e.message : t('Restore failed'));
     }
   };
 
@@ -84,8 +83,8 @@ export default function VersionHistory() {
             {commits.map((c, i) => (
               <div
                 key={c.hash}
-                className={`vh-item ${selected === c.hash ? 'active' : ''}`}
-                onClick={() => setSelected(c.hash)}
+                className={`vh-item ${preview?.hash === c.hash ? 'active' : ''}`}
+                onClick={() => { void session.select(c.hash); }}
               >
                 <div className="vh-item-msg">
                   {i === 0 ? t('Latest') : c.message || t('(no message)')}
@@ -97,14 +96,21 @@ export default function VersionHistory() {
             ))}
           </div>
           <div className="vh-preview">
-            <pre>{preview}</pre>
+            {preview?.kind === 'loading' && <div className="vh-empty">{t('Loading…')}</div>}
+            {preview?.kind === 'error' && <div className="vh-empty">{t('(could not load this version)')}</div>}
+            {(preview?.kind === 'ready' || preview?.kind === 'restoring') && <pre>{preview.content}</pre>}
           </div>
         </div>
+        {(conflict || (!eligible && preview?.kind === 'ready')) && (
+          <div role="status" className="vh-empty">{conflict
+            ? t('The note changed elsewhere. Reopen the note to review its latest content before restoring.')
+            : t('Restore paused. Review your current note and any draft, then reopen its history.')}</div>
+        )}
         <div className="vh-foot">
           <button className="btn secondary" onClick={() => close(null)}>
             {t('Close')}
           </button>
-          <button className="btn" onClick={restore} disabled={!selected || commits.length === 0}>
+          <button className="btn" onClick={restore} disabled={preview?.kind !== 'ready' || !eligible || conflict}>
             {t('Restore this version')}
           </button>
         </div>
