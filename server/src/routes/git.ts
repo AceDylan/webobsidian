@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { Router, type ErrorRequestHandler } from 'express';
+import { GitTargetError } from '../services/gitTarget.js';
 import { asyncHandler } from '../middleware/error.js';
 import { requireAuth } from '../middleware/auth.js';
 import * as git from '../services/git.js';
@@ -97,3 +98,13 @@ gitRouter.post(
     res.json(result);
   }),
 );
+
+// Match the UI's browser language for actionable target errors; other Git errors
+// still go through the normal credential-redacting error handler.
+const targetErrorHandler: ErrorRequestHandler = (err, req, res, next) => {
+  if (!(err instanceof GitTargetError)) return next(err);
+  res.vary('Accept-Language').status(err.status).json({
+    error: req.acceptsLanguages('en', 'zh') === 'zh' ? err.chinese : err.message,
+  });
+};
+gitRouter.use(targetErrorHandler);

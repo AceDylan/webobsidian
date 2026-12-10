@@ -133,6 +133,9 @@ function GitSettings({ s, reload }: { s: any; reload: () => void }) {
   const [g, setG] = useState({ ...s.git });
   const [log, setLog] = useState<string[]>([]);
   const logRef = useRef<HTMLTextAreaElement>(null);
+  const [repoStatus, setRepoStatus] = useState<{ isRepo: boolean; checkedOutBranch: string | null } | null>(null);
+  const refreshBranch = () => api.gitStatus().then(setRepoStatus).catch(() => setRepoStatus(null));
+  useEffect(() => { void refreshBranch(); }, []);
   const set = (k: string, v: any) => setG((p: any) => ({ ...p, [k]: v }));
   // Append timestamped lines to the running log instead of replacing it, so the
   // textarea keeps a history of every git action across clicks.
@@ -156,6 +159,7 @@ function GitSettings({ s, reload }: { s: any; reload: () => void }) {
         : [String(r?.message ?? JSON.stringify(r))];
       append(lines.flatMap((l) => String(l).split('\n')));
     } catch (e: any) { append([t('Error: {message}', { message: e.message })]); }
+    finally { void refreshBranch(); }
   };
   return (
     <div>
@@ -164,7 +168,9 @@ function GitSettings({ s, reload }: { s: any; reload: () => void }) {
       <Row name={t('Remote URL')} desc="https://github.com/owner/repo.git">
         <input className="text-input" style={{ width: 260 }} value={g.remote} onChange={(e) => set('remote', e.target.value)} />
       </Row>
-      <Row name={t('Branch')}><input className="text-input" style={{ width: 120 }} value={g.branch} onChange={(e) => set('branch', e.target.value)} /></Row>
+      <Row name={t('Branch')} desc={repoStatus?.isRepo
+        ? t('Checked out: {branch}. Saving this setting does not switch branches.', { branch: repoStatus.checkedOutBranch ?? t('detached HEAD') })
+        : t('Sync uses this branch; it does not switch an existing working tree.')}><input className="text-input" style={{ width: 120 }} value={g.branch} onChange={(e) => set('branch', e.target.value)} /></Row>
       <Row name={t('Access token (PAT)')} desc={t('Stored server-side; leave masked to keep current')}>
         <input className="text-input" type="password" style={{ width: 260 }} value={g.token} onChange={(e) => set('token', e.target.value)} />
       </Row>
