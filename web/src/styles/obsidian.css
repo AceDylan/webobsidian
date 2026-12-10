@@ -898,7 +898,7 @@ body.wo-col-resizing .sidebar, body.wo-col-resizing .right-sidebar { transition:
 /* Modal / palette */
 .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: grid; place-items: start center;
   padding-top: 14vh; z-index: 100; }
-.modal { background: var(--bg-primary); border: 1px solid var(--bg-modifier-border); border-radius: 10px;
+.modal { color: var(--text-normal); background: var(--bg-primary); border: 1px solid var(--bg-modifier-border); border-radius: 10px;
   width: 640px; max-width: 92vw; max-height: 70vh; overflow: hidden; box-shadow: var(--shadow);
   display: flex; flex-direction: column; }
 .palette-input { width: 100%; padding: 14px 16px; font-size: 16px; background: transparent; border: 0;
@@ -1186,8 +1186,10 @@ body.wo-col-resizing .sidebar, body.wo-col-resizing .right-sidebar { transition:
   .app.mobile .cm-properties .prop-row { flex-wrap: wrap; }
 
   /* ---- Full-screen modals so nothing is cut off at the right/bottom edge. ---- */
-  /* position:fixed pulls them out of the centered/padded modal backdrop. */
-  .settings-modal, .version-history {
+  /* position:fixed pulls them out of the centered/padded modal backdrop (cinematic mode makes
+     the card position:relative, hence the zero padding). `.modal` outranks the desktop sizes below. */
+  .modal-bg:has(> .settings-modal, > .version-history) { padding-top: 0; }
+  .modal.settings-modal, .modal.version-history {
     position: fixed; inset: 0;
     width: 100%; max-width: none; height: 100dvh; max-height: none;
     border: 0; border-radius: 0;
@@ -1209,9 +1211,9 @@ body.wo-col-resizing .sidebar, body.wo-col-resizing .right-sidebar { transition:
   .setting-row .control .text-input { width: 100% !important; box-sizing: border-box; }
 
   /* Version history: stack the revision list above the diff preview. */
-  .vh-head { padding-top: calc(12px + env(safe-area-inset-top)); }
-  .vh-body { flex-direction: column; }
-  .vh-list { width: 100%; max-height: 38%; border-right: 0;
+  .version-history .vh-head { padding-top: calc(12px + env(safe-area-inset-top)); }
+  .version-history .vh-body { flex-direction: column; }
+  .version-history .vh-list { width: 100%; max-height: 38%; border-right: 0;
     border-bottom: 1px solid var(--bg-modifier-border); }
 
   /* Share dialog spans the width too (its rows reuse .setting-row above). */
@@ -1815,8 +1817,10 @@ audio.media-embed { display: block; width: min(100%, 480px); max-width: 100%; ma
 .image-lightbox-close:hover { background: rgba(255, 255, 255, .18); }
 .image-lightbox-close svg { width: 22px; height: 22px; }
 
-dialog.rename-links-dialog { margin: auto; color: var(--text-normal); width: min(34rem, 92vw); max-height: 85vh; overflow: auto; }
-.rename-links-dialog::backdrop { background: rgba(0, 0, 0, .45); }
-.rename-links-dialog p, .rename-links-dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.rename-links-dialog pre { max-height: 38vh; overflow: auto; font-size: .88em; }
-.rename-links-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .6em; }
+/* Incoming-links preview before a rename: a native <dialog> acting as the usual modal backdrop. */
+dialog.modal-bg { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0;
+  padding: 14vh 0 0; }
+dialog.modal-bg::backdrop { background: transparent; }
+.rename-links { width: 560px; }
+.rename-links-hint { margin: 0 0 12px; color: var(--text-muted); font-size: 13px; line-height: 1.6; }
+.rename-links .vh-foot { flex-wrap: wrap; }

@@ -421,6 +421,7 @@ export default function Workspace() {
 
       {item && (
         <div className="note-notice" role="status">
+          <Icon name="paperclip" size={15} />
           <span className="note-notice-text">
             {t('Uploaded {path}. To insert it, return to {note} in edit mode.', { path: item.path, note: item.note })}
             {pending.length > 1 && ` (${pending.length})`}

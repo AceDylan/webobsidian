@@ -1,7 +1,8 @@
 # PRD — WebObsidian
 
 > Product Requirements Document
-> Phiên bản: 2.5 · Cập nhật: 2026-12-01 · Trạng thái: Draft
+> Phiên bản: 2.6 · Cập nhật: 2026-12-10 · Trạng thái: Draft
+> Changelog 2.6 (theo yêu cầu người dùng — gộp nhánh `dot/vault-safety-and-navigation-20261210`): see **FR-18**. (1) Nothing replaces a note by accident: Agent `PUT` without `expectedVersion` is create-only (409 when the path exists), history restore / copy / move / daily note / new note never overwrite, a missing vault folder stops startup instead of being created. (2) Renaming a Markdown note previews the notes that link to it and can update unambiguous wikilinks; open tabs, drafts and the split pane follow the new path. (3) Git sync only touches a vault that is the repository root on the configured branch. (4) Navigation: outline items, `[[note#heading]]` and `[[note#^block]]` jump in all three modes; search fields combine with AND and tags match exactly; the Hub opens the exact path only. (5) Phone: version history and settings are really full screen again, modal text follows the light theme.
 > Changelog 2.5 (theo yêu cầu người dùng — tối ưu theo chuẩn "Apple / Huawei": bảo vệ dữ liệu note trước, rồi tìm kiếm đáng tin, rồi màn hình gập): see **FR-17**. (1) Unsaved text is never lost or written into the wrong note: closing the active tab saves first and then shows the remaining tab with its own text and version; a failed/conflicting save keeps the tab, the text and a local draft and offers "save mine as a copy / discard / retry"; a local draft journal (localStorage, per note, bounded) survives the tab or the Hub frame going away and is offered back on open (restore / discard), never applied unasked. Hub protocol additions (backwards compatible): `draft` state message, `open-note` answers with `reason`/`holding`, `flush` request/answer. (2) Agent API append (`PATCH /api/v1/notes/*`) runs read → join → write under the note's write lock (no lost quick notes) and honours an `Idempotency-Key` header (same key + API key + note within ~1 h → written once, answer `deduped: true`). (3) Search finds Chinese words inside sentences: `Intl.Segmenter` (zh) + CJK bigrams for index and query alike; the persisted index carries a format/tokenizer version (older indexes rebuild) and per-note versions (a restored index catches up with notes changed while the server was down, and incremental updates are persisted); the search panel ignores out-of-date answers and tells "no results" from "search failed". `/api/v1/search` response unchanged. (4) Foldable / small-tablet layout: by usable CSS width, 769–899px (vivo X Fold6 inner screen ≈771×835) keeps the note full width with both sidebars as on-demand drawers (≤768px phone layout unchanged, ≥900px docked as before); `100dvh`; on touch screens tab close buttons do not need hover, chrome glass turns opaque and endless repaint loops stop.
 > Changelog 2.4 (theo yêu cầu người dùng — "还是不好看；恒星可保留，水母可改成其他星球；整体 UI 交互和样式参考 Neural Vault；科幻感、电影感、未来感、动效好看"): jellyfish hubs become procedural planets lit by the star (gas giant, storm, ocean with clouds, lava with glowing cracks, ice, cratered rock; day/night terminator facing the star, atmosphere rim, rings for gas giants and folders ≥15 notes, up to 3 moons on tilted orbits, size by note count). Light streaks race out of the core across the field. Neural-Vault-style chrome (visual reference only, own code): legend panel (wide overview; clicking opens the folder; its width is reserved so it never covers a planet), NEURAL / VAULT · OS telemetry with live FPS, pause/play and reset controls, N/L counts and a Ctrl/⌘K hint in the search pill (⌘K focuses it unless an editor has focus), folder cards with a planet glyph and FOLDER/ROOT label. Branch mode: notes float beside the open planet (no panel on desktop) with fibres ending at each row's node; the note card renders the whole note (existing Preview renderer, night palette) under ANALYSIS tiles and reading time. No API/data/auth changes.
 > Changelog 2.3 (theo yêu cầu người dùng — 星图 "简陋，没有星核感，水母像贴图，水母到详情间距太宽，动效只是简单的线"): galaxy visuals redrawn (still self-written Canvas 2D, Neural Vault is visual reference only). The wireframe core becomes a star core: white-hot plasma body with turning granulation, accretion disk split in front of/behind the body, lensed far side, corona streamers, prominences, bipolar jets, HUD rings, a heartbeat shockwave and (cinematic only, desktop) occasional plasma arcs. Jellyfish become bioluminescent: translucent pulsing bell (squeeze/relax rhythm that also moves the card), turning meridians, glowing organs, chasing rim lights, travelling-wave tentacles, oral arms, drifting motes, lock-on brackets when open. Conduits: fibre bundle, marching data stream, comet packets and random energy surges that flare the target jellyfish. Branch mode: fibres grow row by row from a splitter node, hovered/active rows light up, note rows arrive staggered. Desktop branch layout now hugs the panels (open folder at a fixed reach from the list) so the fibre span stays short on wide screens. No API/data/auth changes; reduced motion still gives one still frame.
@@ -491,6 +492,8 @@ DELETE /api/files/trash      # empty trash (xoá hẳn toàn bộ)
 GET    /api/search?q=...
 GET    /api/backlinks?path=...
 GET    /api/git/status | POST /api/git/{pull,commit,push,sync}
+POST   /api/git/restore       # {hash, path, expectedVersion} → khôi phục đúng bản đó, 409 nếu note đã đổi
+POST   /api/files/rename-links/preview   # {from, to} → note nào đang link tới (trước PATCH rename)
 GET/PUT /api/settings
 GET/POST/DELETE /api/keys     # quản lý API key
 GET    /api/plugins | POST /api/plugins/install | PATCH enable
@@ -513,8 +516,8 @@ GET    /share/{id}                # trang HTML public — SERVER-RENDERED (SEO m
 ### Agent API (API-key auth) — `/api/v1`
 ```
 GET    /api/v1/notes                 # list (paginate)
-GET    /api/v1/notes/{path}          # read
-PUT    /api/v1/notes/{path}          # create/update
+GET    /api/v1/notes/{path}          # read (+ version)
+PUT    /api/v1/notes/{path}          # create; thay note đã có cần expectedVersion (không có → 409)
 PATCH  /api/v1/notes/{path}/append   # append content
 DELETE /api/v1/notes/{path}
 GET    /api/v1/search?q=...&limit=
@@ -631,3 +634,24 @@ GET    /api/v1/tags
 - `html/body/#root` use `100dvh` (status bar never under the phone's address bar).
 - Touch screens of any width (`hover: none`): tab close buttons always visible. `(hover: none) and (pointer: coarse)` or ≤768px: cinematic chrome glass is opaque without `backdrop-filter`. Endless repaint loops (ribbon light rail, active-tab glint, tree-row breathe, status pulse, galaxy mark/ping, galaxy card breathe, telemetry blink) stop under `(prefers-reduced-motion: reduce), (max-width: 767px), (hover: none) and (pointer: coarse)`. Star-core / Neural look unchanged otherwise.
 
+## FR-18 — Vault safety and navigation (2026-12-10, PRD 2.6)
+
+### FR-18.1 No silent overwrite
+- Agent API: `GET /api/v1/notes/*` returns an opaque `version`; `PUT` without `expectedVersion` only creates, with it replaces exactly that version; both answer `409` without writing otherwise. `GET /api/v1/health` announces `capabilities.conditionalNoteWrites: true`. `PATCH` append is unchanged.
+- Version history restores on the server (`POST /api/git/restore`: hash + path + the version the editor opened). The button is only active while the same clean note is open; drafts and newer text are never replaced.
+- Create, copy and move are exclusive operations (hard link publish; `renameat2(RENAME_NOREPLACE)` through Python 3 on Linux/macOS, PowerShell on Windows). No check-then-rename, no cross-filesystem copy + delete.
+- The vault folder must exist at startup and on every write; a lost mount is never replaced by an empty folder. The bundled compose file mounts with `create_host_path: false`.
+
+### FR-18.2 Rename with incoming links
+- Renaming/moving one Markdown note first lists the notes that link to it (count per note, skipped ones with the reason). Choices: cancel / rename only / rename and update links. Only wikilinks in note bodies with one possible target are rewritten; notes changed meanwhile are skipped and reported.
+- The dialog uses the shared modal look (`.modal-bg` > `.modal`, `vh-head` / `vh-foot`, `.btn`) and is mounted inside the theme element, where the colour variables live.
+- Tabs, history, bookmarks, split pane and the live draft follow the new path; saving is held while the move runs.
+
+### FR-18.3 Git sync target
+- Pull/commit/push/sync require the vault to be the repository root, HEAD on the configured branch and unchanged settings since the request; otherwise `409` and nothing is written. Settings shows the branch that is checked out.
+
+### FR-18.4 Navigation and search
+- Outline rows, `[[#heading]]`, `[[note#heading]]` and `[[note#^block]]` jump to the source line in reading, live and source mode; a missing target leaves the current note and draft alone.
+- `tag:` / `path:` / `title:` / `heading:` combine with each other and with free text by AND; tags match exactly.
+- An image pasted into a note is only inserted there; when the note changed during the upload a bar offers to go back, copy the embed or dismiss it.
+- Hub `open-note` opens exactly the requested path (`not-found` instead of a same-named note elsewhere; new reason `reauth`).

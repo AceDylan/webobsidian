@@ -10,7 +10,7 @@ test('cancel does not send PATCH, confirmation sends only the exact id and choic
     writes.push(JSON.parse(String(opts.body)));
     return {ok:true,links:{updated:[],skipped:[{path:'stale.md',reason:'changed',count:2}]}} as T;
   };
-  const choose=(result:string)=>async(_title:string,_msg:string,lines:string)=>{messages.push(lines);return result;};
+  const choose=(result:string)=>async(_title:string,_path:string,_msg:string,lines:string)=>{messages.push(lines);return result;};
   await assert.rejects(renameWithPreview('A.md','B.md',req,choose('cancel')));
   assert.deepEqual(writes,[]);
   await renameWithPreview('A.md','B.md',req,choose('update'));

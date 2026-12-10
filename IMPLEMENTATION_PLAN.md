@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-01 (Phase 36 — note safety, agent append, CJK search, foldable layout, PRD 2.5)
+Cập nhật lần cuối: 2026-12-10 (Phase 37 — vault safety, rename with links, Git target, navigation, PRD 2.6)
 
 ---
 
@@ -1432,3 +1432,15 @@ Cập nhật lần cuối: 2026-12-01 (Phase 36 — note safety, agent append, C
 - Production: implementation `782e7c4` (M36.1), `99107cc` (M36.2), `a2ba00f` (M36.3), `332927d` (M36.4); Docker Image CI run `46698330748` succeeded (manifest `sha256:bd69b912…`). Compose pulled/recreated only WebObsidian; running image `sha256:bd69b912…` = CI digest (before: `sha256:70602747…`), healthy, 0 restarts, no errors in the log. Boot log: `persisted index is from another version; rebuilding` → `/data/qmd-index.json` now format 2 / `intl-segmenter-zh+cjk-bigram/1`, 156 notes, 156 versions. Read-only search through the running server (trusted-proxy header inside the container): 分流 20 hits, 折叠屏 10, 星核 8 — equal to the number of vault files containing each word; response keys unchanged. Without credentials `/api/search`, `/api/v1/search` and the public HTTPS site answer 401. Served bundle contains the draft journal / Hub `save-blocked` / `.app.drawers` code. Nothing was written to the vault.
 - Rollback: `docker exec webobsidian rm -f /data/qmd-index.json && docker tag webobsidian:rollback-pre-20261202 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian` (pull_policy is always). Deleting the index first matters: the old image would otherwise restore the bigram index (it only checks that it is non-empty) and query it with its old tokenizer, so Chinese search would break; without the file it rebuilds its own. The old image ignores the new Hub messages; local drafts simply stay in the browser's storage.
 
+## Phase 37 — Vault safety and navigation (PRD 2.6 / FR-18, theo yêu cầu người dùng)
+- [x] M37.1 Conditional Agent writes, exclusive create/copy/move, server-side history restore, vault availability guard. Tests `agent-note-version`, `files-content-compat`, `history-restore`, `vault-availability`, `vault-compat`.
+- [x] M37.2 Rename with incoming-link preview; tabs/drafts/split follow the path. Tests `rename-links` (server + web), `rename-workspace`.
+- [x] M37.3 Git sync target checks. Test `git-sync-target`.
+- [x] M37.4 Heading/block navigation, AND search fields, note-bound attachments, exact Hub open. Tests `note-actions`, `note-safety`, `search-fields`, `hub-note`.
+- [x] M37.5 Review fixes: rename dialog dressed like the other modals, full-screen history/settings on phones, modal text colour in light themes.
+- [~] M37.6 CI image, deploy, production checks, rollback.
+
+### 2026-12-10 — Phase 37
+- Merged all nine commits of `dot/vault-safety-and-navigation-20261210`. Review found the rename dialog attached to `<body>`, outside the `.theme-*` element that defines every colour variable, with native buttons: it now is a `.modal-bg` dialog with the normal card, so every theme and the cinematic effect apply. Pre-existing phone bug fixed on the way: the desktop size of `.version-history` came after the phone rules, so "Restore this version" was off screen.
+- Local validation: typecheck server + web clean; server 74 passed / 1 skipped; web 97/97. Browser on a copy of sample-vault: the Phase 36 suite 77/77, plus rename dialog, outline, attachment bar and history in neural / halo-light / obsidian-light at 1440×900, 771×835 and 390×844.
+- Alpine (the runtime image) has no `renameat2` wrapper in musl 3.24; the raw-syscall branch of the move helper was run in that image on an ext4 bind mount: occupied file and occupied empty folder → refused, free target → moved, missing source → reported.
