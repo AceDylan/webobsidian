@@ -38,15 +38,21 @@ agentRouter.get(
   requireApiKey('read'),
   asyncHandler(async (req, res) => {
     const rel = decodeURIComponent((req.params as any)[0]);
-    if (!(await vault.exists(rel))) {
+    let opened: vault.VersionedText;
+    try {
+      opened = await vault.readFileTextVersioned(rel);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') throw err;
       res.status(404).json({ error: 'Not found' });
       return;
     }
-    const content = await vault.readFileText(rel);
+    const { content, version } = opened;
     const note = parseNote(rel, content);
     res.json({
       path: rel,
       content,
+      version,
       title: note.title,
       frontmatter: note.frontmatter,
       tags: note.tags,
@@ -61,10 +67,28 @@ agentRouter.put(
   requireApiKey('write'),
   asyncHandler(async (req, res) => {
     const rel = decodeURIComponent((req.params as any)[0]);
-    const content = typeof req.body?.content === 'string' ? req.body.content : '';
-    await vault.writeFileText(rel, content);
+    const { content, expectedVersion } = req.body ?? {};
+    if (typeof content !== 'string') {
+      res.status(400).json({ error: 'content must be a string' });
+      return;
+    }
+    if (expectedVersion !== undefined && (typeof expectedVersion !== 'string' || !expectedVersion)) {
+      res.status(400).json({ error: 'expectedVersion must be a non-empty string' });
+      return;
+    }
+    // A legacy PUT without a version may still create, but never replace.
+    let saved: { version: string };
+    try {
+      saved = expectedVersion === undefined
+        ? await vault.createFileText(rel, content)
+        : await vault.writeFileText(rel, content, expectedVersion);
+    } catch (err) {
+      if (expectedVersion !== undefined || (err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      res.status(409).json({ error: 'Note already exists. Read it and send expectedVersion to update it.' });
+      return;
+    }
     reindex(rel);
-    res.json({ ok: true, path: rel });
+    res.json({ ok: true, path: rel, version: saved.version });
   }),
 );
 

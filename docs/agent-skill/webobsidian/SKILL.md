@@ -70,8 +70,8 @@ for queries; encode `/`-containing paths in the URL path, e.g. `Notes/Ideas.md` 
 |--------|------|-------|-------------|
 | GET | `/api/v1/health` | – | Liveness check |
 | GET | `/api/v1/notes?offset=&limit=` | read | List markdown notes (paginated) |
-| GET | `/api/v1/notes/{path}` | read | Read a note + parsed metadata |
-| PUT | `/api/v1/notes/{path}` | write | Create / overwrite a note — body `{"content":"..."}` |
+| GET | `/api/v1/notes/{path}` | read | Read a note + parsed metadata + version |
+| PUT | `/api/v1/notes/{path}` | write | Create with `{"content":"..."}`; replace with `{"content":"...","expectedVersion":"<version read>"}` |
 | PATCH | `/api/v1/notes/{path}` | write | Append — body `{"append":"..."}` |
 | DELETE | `/api/v1/notes/{path}` | write | Move note to trash |
 | GET | `/api/v1/search?q=&limit=` | search | QMD search (fielded: `tag:`, `path:`, `title:`) |
@@ -87,7 +87,7 @@ curl -s -H "X-API-Key: $KEY" "$BASE/api/v1/notes?limit=10"
 # Read a note (URL-encode the path's query value if it has spaces/slashes)
 curl -s -H "X-API-Key: $KEY" "$BASE/api/v1/notes/Welcome.md"
 
-# Create or overwrite a note
+# Create a new note (returns 409 if the path exists)
 curl -s -X PUT -H "X-API-Key: $KEY" -H 'Content-Type: application/json' \
   -d '{"content":"# Title\n\nBody written by the agent."}' \
   "$BASE/api/v1/notes/Agent/Generated.md"
@@ -115,7 +115,7 @@ curl -s -H "X-API-Key: $KEY" "$BASE/api/v1/tags"
 
 ```jsonc
 // GET /api/v1/notes/{path}
-{ "path": "Welcome.md", "content": "...", "title": "Welcome",
+{ "path": "Welcome.md", "content": "...", "version": "<opaque version>", "title": "Welcome",
   "frontmatter": { "tags": ["welcome"] }, "tags": ["welcome"], "links": ["Notes/Ideas"] }
 
 // GET /api/v1/search
@@ -214,8 +214,9 @@ graph TD
 ## Editing rules
 
 - **Prefer `PATCH` append** over `PUT` when only adding content, so you don't clobber a note.
-- **Read before you overwrite** an existing note unless the user explicitly wants a fresh
-  replace; preserve its frontmatter and formatting.
+- **Read before replacing** an existing note. Edit the returned content, preserve its
+  frontmatter and formatting, and send its `version` as `expectedVersion` with your PUT.
+  Without the token, PUT is create-only. A successful PUT gives you the new version.
 - Paths are **case-sensitive** and notes must include the `.md` extension.
 - When you reference another note, link it (`[[Other Note]]`) instead of writing a bare name —
   it keeps the graph and backlinks intact.
@@ -226,5 +227,7 @@ graph TD
 - `403` → the key lacks the required scope → ask the user to create a key with the needed
   scope (`read`/`write`/`search`).
 - `404` on a note → wrong path/casing, or it's in `.trash`.
+- `409` on PUT → the path is occupied or the editing base changed/disappeared. Read the note
+  again, review the changes, and merge rather than blindly retrying the old body.
 - `429` → rate limited → wait and retry.
 - Connection refused / TLS error → confirm the base URL and that the server is reachable.

@@ -262,8 +262,8 @@ curl -H "X-API-Key: $KEY" "$BASE/search?q=tag:idea%20graph&limit=5"
 | Endpoint | Scope | Description |
 |----------|-------|-------------|
 | `GET /api/v1/notes` | read | List notes (paginated) |
-| `GET /api/v1/notes/{path}` | read | Read a note + metadata |
-| `PUT /api/v1/notes/{path}` | write | Create / overwrite |
+| `GET /api/v1/notes/{path}` | read | Read a note + metadata + version |
+| `PUT /api/v1/notes/{path}` | write | Create; replacing an existing note requires `expectedVersion` |
 | `PATCH /api/v1/notes/{path}` | write | Append content |
 | `DELETE /api/v1/notes/{path}` | write | Move to trash |
 | `GET /api/v1/search?q=` | search | QMD search |

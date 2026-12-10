@@ -17,13 +17,29 @@ All `{path}` values are vault-relative (URL-encode slashes are fine, e.g. `Notes
 |--------|------|-------|-------------|
 | GET | `/api/v1/health` | – | Liveness check |
 | GET | `/api/v1/notes?offset=&limit=` | read | List markdown notes (paginated) |
-| GET | `/api/v1/notes/{path}` | read | Read a note + parsed metadata |
-| PUT | `/api/v1/notes/{path}` | write | Create/overwrite a note (`{ "content": "..." }`) |
+| GET | `/api/v1/notes/{path}` | read | Read a note + parsed metadata + version |
+| PUT | `/api/v1/notes/{path}` | write | Create a note, or replace the version you read (see below) |
 | PATCH | `/api/v1/notes/{path}` | write | Append (`{ "append": "..." }`); optional `Idempotency-Key` header — see below |
 | DELETE | `/api/v1/notes/{path}` | write | Move note to trash |
 | GET | `/api/v1/search?q=&limit=` | search | QMD search |
 | GET | `/api/v1/backlinks?path=` | read | Notes linking to a path |
 | GET | `/api/v1/tags` | read | All tags with counts |
+
+## Create or replace a note
+
+- **Create:** Send `{"content":"..."}` without `expectedVersion`. The server creates
+  the note only if the path is free. An existing note returns `409` and is not changed.
+- **Replace:** Read the note with GET. Use its content as your editing base, then send
+  `{"content":"...","expectedVersion":"<version from that read>"}`. If the note
+  changed or disappeared since that read, PUT returns `409` without writing.
+  Re-read and merge before retrying; never attach a fresh token to an old draft unchanged.
+- Both successful PUTs return `200` with `{ok, path, version}`. The new version can be
+  used for the next edit based on that save. Treat versions as opaque strings.
+  Empty content is valid; missing or non-string content and invalid token types return `400`.
+
+**Migrating existing agents:** Versionless PUTs no longer overwrite notes. Clients that
+edit existing notes need a read/write key to fetch the editing base. Agents that only
+create or append can continue using a write-only key. For append-only changes use PATCH.
 
 ## Append: concurrency and `Idempotency-Key`
 
@@ -57,7 +73,7 @@ curl -H "X-API-Key: $KEY" "$BASE/notes?limit=10"
 # read a note
 curl -H "X-API-Key: $KEY" "$BASE/notes/Welcome.md"
 
-# create / update a note
+# create a new note (returns 409 if it already exists)
 curl -X PUT -H "X-API-Key: $KEY" -H 'Content-Type: application/json' \
   -d '{"content":"# From the agent\n\nHello vault."}' \
   "$BASE/notes/Agent/Generated.md"
@@ -80,11 +96,15 @@ curl -H "X-API-Key: $KEY" "$BASE/backlinks?path=Welcome.md"
 {
   "path": "Welcome.md",
   "content": "...",
+  "version": "<opaque version>",
   "title": "Welcome to WebObsidian",
   "frontmatter": { "tags": ["welcome"] },
   "tags": ["welcome", "getting-started"],
   "links": ["Notes/Ideas"]
 }
+
+// PUT /notes/{path}
+{ "ok": true, "path": "Welcome.md", "version": "<new opaque version>" }
 
 // PATCH /notes/{path}   ("deduped" only on a repeated Idempotency-Key)
 { "ok": true, "path": "收件箱/速记.md", "size": 1834, "deduped": true }
