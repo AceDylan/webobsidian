@@ -67,10 +67,13 @@ Unknown message types are ignored on both sides, so every addition below is back
 |-----------|---------|---------|
 | WO → Hub | `{source:'webobsidian', type:'ready'}` | workspace restored; the Hub may send `open-note` from now on |
 | WO → Hub | `{source:'webobsidian', type:'draft', dirty, blocked, path}` | sent once after `ready`, then whenever `dirty` or `blocked` flips. `dirty` = the note has text the server does not have yet; `blocked` = a save failed or conflicted and is not resolved; `path` = the current note (null on graph/empty) |
-| Hub → WO | `{source:'hub', type:'open-note', id, path}` | open a note in this frame |
+| Hub → WO | `{source:'hub', type:'open-note', id, path}` | open this exact vault-relative text-note path in the frame (not a wikilink lookup) |
 | WO → Hub | `{source:'webobsidian', type:'open-note', id, ok, reason?, holding?}` | `ok:true` only when the frame now shows `path`. Otherwise `reason` is `save-blocked` (the current note's edits cannot be saved: the frame stays on `holding` and keeps them), `not-found`, `invalid` (bad path) or `error` |
 | Hub → WO | `{source:'hub', type:'flush', id}` | save unsaved edits now (send before replacing or locking the frame) |
 | WO → Hub | `{source:'webobsidian', type:'flush', id, ok, dirty}` | `ok:true` when nothing is unsaved afterwards (also when nothing was) |
+
+If the requested note was moved or deleted, the frame returns `not-found`, even if a note
+with the same basename exists in another folder. The current tab and its draft stay in place.
 
 Even when the Hub removes the frame without asking, unsaved text is not lost: WebObsidian keeps
 a local draft per note (written while typing and on `pagehide`) and offers it back the next time

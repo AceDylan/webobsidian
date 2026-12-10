@@ -22,6 +22,11 @@ export interface Tab {
   title: string;
 }
 
+export interface OpenFileOptions {
+  /** The Hub supplied a canonical note path, not an Obsidian-style link. */
+  exactNote?: boolean;
+}
+
 /** A color group in the graph (nodes matching `query` are tinted `color`). */
 export interface GraphGroup {
   query: string;
@@ -226,7 +231,7 @@ interface AppState {
    * cannot be saved or a later navigation superseded this one. Throws when the note
    * cannot be read (e.g. 404).
    */
-  openFile: (path: string) => Promise<boolean>;
+  openFile: (path: string, opts?: OpenFileOptions) => Promise<boolean>;
   openWikilink: (target: string) => Promise<void>;
   /**
    * Close a tab. Closing the active tab saves first (resolves false and keeps the tab
@@ -350,11 +355,22 @@ interface LoadedView {
 }
 
 /** What the editor shows for `path`. Throws when a text note cannot be read. */
-async function readView(path: string): Promise<LoadedView> {
+async function readView(path: string, exactNote = false): Promise<LoadedView> {
+  // Hub links name a text note, not a folder, attachment or virtual tab.
+  if (exactNote && !TEXT_RE.test(path)) throw new ApiError('Expected a note path', 400);
   if (path === GRAPH_PATH) return { content: '', contentVersion: null };
   const isFolder = findNode(useStore.getState().tree, path)?.type === 'folder';
-  if (isFolder || !TEXT_RE.test(path)) return { content: '', contentVersion: null };
+  if (isFolder) {
+    if (exactNote) throw new ApiError('Not a note', 404);
+    return { content: '', contentVersion: null };
+  }
+  if (!TEXT_RE.test(path)) return { content: '', contentVersion: null };
   const r = await api.read(path);
+  // Older servers can return another file with the same basename. Never install
+  // that text or its version under the requested path, even for a moment.
+  if (exactNote && (!r || typeof r !== 'object' || r.path !== path)) {
+    throw new ApiError('Note not found at the requested path', 404);
+  }
   return typeof r === 'string' ? { content: r, contentVersion: null } : { content: r.content, contentVersion: r.version };
 }
 
@@ -762,40 +778,40 @@ export const useStore = create<AppState>()(
         }
       },
 
-      openFile: async (path) => {
-        if (path === GRAPH_PATH) return get().openGraph();
-        const before = get();
-        if (before.dirty) {
-          // Already showing it with unsaved edits: keep them (re-reading would drop them).
-          if (before.activePath === path && before.contentPath === path) {
-            await get().save();
-            return true;
-          }
-          if (!(await get().flush())) {
-            notifyKept();
-            return false;
-          }
-        }
+      openFile: async (path, opts) => {
+        if (path === GRAPH_PATH && !opts?.exactNote) return get().openGraph();
         const seq = ++navSeq;
         set({ noteLoading: true }); // the current note is read-only while the next one loads
-        let loaded: LoadedView;
         try {
-          loaded = await readView(path);
-        } catch (error) {
-          if (seq === navSeq) set({ noteLoading: false });
-          throw error;
+          // Resolve Hub targets before flushing: a stale link must not consume the
+          // active note's draft or create a tab. Reuse this exact read on success.
+          const exact = opts?.exactNote ? await readView(path, true) : null;
+          if (seq !== navSeq) return false;
+          const before = get();
+          if (before.dirty) {
+            if (before.activePath === path && before.contentPath === path) {
+              await get().save(); // never replace our own unsaved editor text
+              return seq === navSeq && (!opts?.exactNote || !get().saveBlocked);
+            }
+            if (!(await get().flush())) {
+              if (seq === navSeq) notifyKept();
+              return false;
+            }
+          }
+          if (seq !== navSeq) return false;
+          const loaded = exact ?? await readView(path);
+          if (seq !== navSeq) return false;
+          const isFolder = findNode(get().tree, path)?.type === 'folder';
+          const title = path.split('/').pop() ?? path;
+          set((s) => {
+            const tabs = s.tabs.find((t) => t.path === path) ? s.tabs : [...s.tabs, { path, title }];
+            const recent = isFolder ? s.recent : [path, ...s.recent.filter((p) => p !== path)].slice(0, 20);
+            return { tabs, recent, ...viewOf(path, loaded), ...pushHistory(s, path) };
+          });
+          return true;
+        } finally {
+          if (seq === navSeq && get().noteLoading) set({ noteLoading: false });
         }
-        if (seq !== navSeq) return false;
-        // A folder path (e.g. deep-link /note/<folder>) opens a folder content
-        // view — never read it as a note nor pollute Recent with it.
-        const isFolder = findNode(get().tree, path)?.type === 'folder';
-        const title = path.split('/').pop() ?? path;
-        set((s) => {
-          const tabs = s.tabs.find((t) => t.path === path) ? s.tabs : [...s.tabs, { path, title }];
-          const recent = isFolder ? s.recent : [path, ...s.recent.filter((p) => p !== path)].slice(0, 20);
-          return { tabs, recent, ...viewOf(path, loaded), ...pushHistory(s, path) };
-        });
-        return true;
       },
 
       openWikilink: async (target) => {

@@ -5,9 +5,15 @@ import type { DraftStatus, HubNoteBridge, OpenNoteResult } from './hubNote';
 
 /** Open `path` for the Hub; ok only when the editor really shows it now. */
 export async function openNoteForHub(path: string): Promise<OpenNoteResult> {
-  const opened = await useStore.getState().openFile(path); // throws (404…) → hubNote maps the reason
+  let opened: boolean;
+  try {
+    opened = await useStore.getState().openFile(path, { exactNote: true });
+  } catch (err) {
+    const status = (err as { status?: number } | null)?.status;
+    return { ok: false, reason: status === 404 ? 'not-found' : status === 400 ? 'invalid' : 'error' };
+  }
   const s = useStore.getState();
-  if (opened && s.activePath === path) return { ok: true };
+  if (opened && s.activePath === path && s.contentPath === path) return { ok: true };
   if (s.dirty || s.saveBlocked) {
     return { ok: false, reason: 'save-blocked', ...(s.activePath ? { holding: s.activePath } : {}) };
   }

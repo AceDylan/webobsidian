@@ -30,7 +30,7 @@ test('note paths: vault-relative only', () => {
 
 test('without a known Hub nothing is announced and nothing is accepted', async () => {
   const opened: string[] = [];
-  const stop = note.onHubOpenNote(async (p) => void opened.push(p));
+  const stop = note.onHubOpenNote(async (p) => { opened.push(p); return { ok: true }; });
   send({ source: 'hub', type: 'open-note', id: 1, path: 'a.md' });
   await settle();
   assert.deepEqual(opened, []);
@@ -44,6 +44,7 @@ test('ready is announced to the Hub origin; only the Hub can open notes, and it 
   const stop = note.onHubOpenNote(async (p) => {
     if (p === 'missing.md') throw new Error('404');
     opened.push(p);
+    return { ok: true };
   });
   assert.deepEqual(toParent.shift(), { data: { source: 'webobsidian', type: 'ready' }, origin: HUB });
 
@@ -82,7 +83,8 @@ test('open-note answers carry a reason; save-blocked names the note we stayed on
     if (p === 'blocked.md') return { ok: false, reason: 'save-blocked', holding: 'B.md' };
     if (p === 'missing.md') throw Object.assign(new Error('Not found'), { status: 404 });
     if (p === 'broken.md') throw new Error('network');
-    return undefined; // older callers resolve nothing: counts as opened
+    if (p === 'unconfirmed.md') return undefined as any; // a broken callback must fail closed
+    return { ok: true };
   });
   toParent.length = 0; // drop ready
   send({ source: 'hub', type: 'open-note', id: 'a', path: 'blocked.md' });
@@ -90,6 +92,7 @@ test('open-note answers carry a reason; save-blocked names the note we stayed on
   send({ source: 'hub', type: 'open-note', id: 'c', path: 'broken.md' });
   send({ source: 'hub', type: 'open-note', id: 'd', path: '../x.md' });
   send({ source: 'hub', type: 'open-note', id: 'e', path: 'fine.md' });
+  send({ source: 'hub', type: 'open-note', id: 'f', path: 'unconfirmed.md' });
   await settle();
   await settle();
   const byId = Object.fromEntries(toParent.map((m) => [m.data.id, m.data]));
@@ -98,6 +101,7 @@ test('open-note answers carry a reason; save-blocked names the note we stayed on
   assert.deepEqual(byId.c, { source: 'webobsidian', type: 'open-note', id: 'c', ok: false, reason: 'error' });
   assert.deepEqual(byId.d, { source: 'webobsidian', type: 'open-note', id: 'd', ok: false, reason: 'invalid' });
   assert.deepEqual(byId.e, { source: 'webobsidian', type: 'open-note', id: 'e', ok: true });
+  assert.deepEqual(byId.f, { source: 'webobsidian', type: 'open-note', id: 'f', ok: false, reason: 'error' });
   assert(toParent.every((m) => m.origin === HUB));
   stop();
 });
@@ -107,7 +111,7 @@ test('draft state is posted after ready and on every flip; flush is answered', a
   let state = { dirty: false, blocked: false, path: 'A.md' as string | null };
   const subs = new Set<() => void>();
   let flushResult = { ok: true, dirty: false };
-  const stop = note.onHubOpenNote(async () => undefined, {
+  const stop = note.onHubOpenNote(async () => ({ ok: false }), {
     flush: async () => flushResult,
     draft: { get: () => state, subscribe: (fn) => (subs.add(fn), () => subs.delete(fn)) },
   });

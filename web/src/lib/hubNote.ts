@@ -34,7 +34,7 @@ export function cleanNotePath(value: unknown): string {
 
 export type OpenNoteReason = 'save-blocked' | 'not-found' | 'invalid' | 'error';
 
-/** What `open` may resolve to; anything else (e.g. undefined) counts as opened. */
+/** Only a confirmed open result can report success to the Hub. */
 export interface OpenNoteResult {
   ok: boolean;
   reason?: OpenNoteReason;
@@ -82,7 +82,7 @@ function isResult(value: unknown): value is OpenNoteResult {
  * flush requests and reports the draft state when a bridge provides them; announces
  * readiness right away. Returns the unsubscribe.
  */
-export function onHubOpenNote(open: (path: string) => Promise<unknown>, bridge: HubNoteBridge = {}): () => void {
+export function onHubOpenNote(open: (path: string) => Promise<OpenNoteResult>, bridge: HubNoteBridge = {}): () => void {
   const onMessage = (event: MessageEvent) => {
     if (!fromHub(event)) return;
     const data = event.data as HubMessage | null;
@@ -118,7 +118,7 @@ export function onHubOpenNote(open: (path: string) => Promise<unknown>, bridge: 
     Promise.resolve()
       .then(() => open(path))
       .then(
-        (result) => reply(isResult(result) ? result : { ok: true }),
+        (result) => reply(isResult(result) ? result : { ok: false, reason: 'error' }),
         (error) => reply({ ok: false, reason: reasonOf(error) }),
       );
   };

@@ -350,3 +350,41 @@ test('a full storage quota drops the oldest other drafts instead of failing', ()
   assert.equal(readDraft('new.md')?.content, 'new');
   assert.equal(readDraft('old.md'), null);
 });
+
+test('a stale Hub path never opens a same-named note, even against a server with basename fallback', async (t) => {
+  reset();
+  put('current.md', 'original');
+  put('other/Plan.md', 'same name, wrong note');
+  await s().openFile('current.md');
+  s().setContent('current unsaved draft');
+  journalDraft();
+  const previous = s();
+  const originalRead = api.read;
+  const read = t.mock.method(api, 'read', async (path: string) =>
+    originalRead(path === 'old/Plan.md' ? 'other/Plan.md' : path));
+  const wrong = await openNoteForHub('old/Plan.md');
+  assert.deepEqual(wrong, { ok: false, reason: 'not-found' });
+  assert.equal(read.mock.callCount(), 1);
+  assert.equal(s().activePath, 'current.md');
+  assert.equal(s().contentPath, 'current.md');
+  assert.equal(s().content, 'current unsaved draft');
+  assert.equal(s().dirty, true);
+  assert.equal(s().noteLoading, false);
+  assert.equal(readDraft('current.md')?.content, 'current unsaved draft');
+  assert.deepEqual(s().tabs, previous.tabs);
+  assert.deepEqual(s().history, previous.history);
+  assert.equal(writes.length, 0);
+
+  // A real 404 and a target that is not a note also fail without switching.
+  assert.deepEqual(await openNoteForHub('missing.md'), { ok: false, reason: 'not-found' });
+  assert.deepEqual(await openNoteForHub('missing.png'), { ok: false, reason: 'invalid' });
+  assert.equal(writes.length, 0);
+  assert.equal(s().content, 'current unsaved draft');
+
+  // Opening the real path works normally and only then saves the prior note.
+  assert.deepEqual(await openNoteForHub('other/Plan.md'), { ok: true });
+  assert.equal(s().contentPath, 'other/Plan.md');
+  assert.equal(s().content, 'same name, wrong note');
+  assert.deepEqual(writes.map(w => w.path), ['current.md']);
+  assert.equal(files.get('current.md')!.content, 'current unsaved draft');
+});
