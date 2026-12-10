@@ -10,6 +10,7 @@ import { updateLinkGraphForFile } from '../services/links.js';
 import { scheduleAutoCommitOnSave } from '../services/git.js';
 import { resolveFile } from '../services/fileindex.js';
 import { onFileRenamed } from '../services/shares.js';
+import { previewRenameLinks, confirmRenameLinks } from '../services/renamelinks.js';
 import { mimeFor } from '../services/mime.js';
 import { sendFileWithRange } from '../services/httpfile.js';
 
@@ -140,6 +141,16 @@ filesRouter.post(
   }),
 );
 
+// Read-only, authenticated preview. Only explicit confirmation with the exact
+// preview identifier can rewrite inbound wikilinks.
+filesRouter.post('/rename-links/preview', asyncHandler(async (req, res) => {
+  const { from, to } = req.body ?? {};
+  if (typeof from !== 'string' || typeof to !== 'string') {
+    res.status(400).json({ error: 'from and to required' }); return;
+  }
+  res.json({ preview: await previewRenameLinks(from, to) });
+}));
+
 filesRouter.patch(
   '/rename',
   asyncHandler(async (req, res) => {
@@ -148,11 +159,22 @@ filesRouter.patch(
       res.status(400).json({ error: 'from and to required' });
       return;
     }
-    await vault.rename(from, to);
+    const { renameLinksId, updateLinks } = req.body;
+    let links;
+    if (renameLinksId !== undefined || updateLinks !== undefined) {
+      if (typeof renameLinksId !== 'string' || !renameLinksId || typeof updateLinks !== 'boolean') {
+        res.status(400).json({ error: 'A rename preview and link-update decision are required' }); return;
+      }
+      links = await confirmRenameLinks(from, to, renameLinksId, updateLinks,
+        version => vault.rename(from, to, version));
+      for (const p of links.updated) reindex({ upsert: p, added: p });
+    } else {
+      await vault.rename(from, to);
+    }
     await qmd.rename(from, to);
     await onFileRenamed(from, to).catch(() => {}); // keep public share links pointing at the note
     reindex({ added: to, removed: from });
-    res.json({ ok: true, from, to });
+    res.json({ ok: true, from, to, ...(links && { links }) });
   }),
 );
 

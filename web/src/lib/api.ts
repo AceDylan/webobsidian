@@ -1,4 +1,5 @@
 // Thin fetch wrapper around the WebObsidian server API.
+import { renameWithPreview } from './renameLinks';
 
 export interface TreeNode {
   name: string;
@@ -141,8 +142,7 @@ export const api = {
     }),
   createFolder: (path: string) =>
     req<{ ok: true }>('/api/files/folder', { method: 'POST', body: JSON.stringify({ path }) }),
-  rename: (from: string, to: string) =>
-    req<{ ok: true }>('/api/files/rename', { method: 'PATCH', body: JSON.stringify({ from, to }) }),
+  rename: (from: string, to: string) => renameWithPreview(from, to, req),
   copy: (from: string, to: string, numbered = false) =>
     req<{ ok: true; from: string; to: string }>('/api/files/copy', { method: 'POST', body: JSON.stringify({ from, to, numbered }) }),
   remove: (path: string) =>

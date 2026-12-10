@@ -4,7 +4,7 @@ import { getSettings } from './settings.js';
 import { INDEX_FILE, config } from '../config.js';
 import { fileVersion, listMarkdownFiles, readFileText, readFileTextVersioned } from './vault.js';
 import { parseNote } from './markdown.js';
-import { TOKENIZER_ID, buildQuery, hasCjk, tokenize } from './tokenize.js';
+import { TOKENIZER_ID, buildQuery, hasCjk, tokenize, type QueryNode } from './tokenize.js';
 
 /**
  * QMD — the WebObsidian search engine.
@@ -239,18 +239,35 @@ class QmdEngine {
   async search(query: string, limit = 0): Promise<SearchHit[]> {
     if (!this.ready) await this.build();
     const s = await getSettings();
-    const { filterText, fields } = parseFielded(query);
-
-    const opts: Record<string, unknown> = {
-      prefix: s.search.prefix,
-      fuzzy: s.search.fuzzy,
-      boost: { title: 4, headings: 2, tags: 3 },
-    };
-    if (fields.length) opts.fields = fields;
-
-    const q = filterText.trim() || query.trim();
-    const tree = q ? buildQuery(q, { prefix: s.search.prefix, fuzzy: s.search.fuzzy }) : null;
-    const results = tree ? this.mini.search(tree as any, { ...opts, tokenize: SINGLE_TERM }) : [];
+    const { freeText, constraints } = parseFielded(query);
+    const opts = { prefix: s.search.prefix, fuzzy: s.search.fuzzy };
+    // Each qualifier is a separate condition, not a global restriction on
+    // where every word is allowed to match. Preserve the usual OR/prefix/CJK
+    // behavior *within* the unqualified part.
+    const clauses: QueryNode[] = [];
+    const free = buildQuery(freeText, opts);
+    if (free) clauses.push(free);
+    const tags: string[] = [];
+    for (const { field, value } of constraints) {
+      if (field === 'tags') {
+        tags.push(value.replace(/^#/, '').toLowerCase());
+        continue;
+      }
+      const clause = buildQuery(value, opts, 'AND');
+      if (!clause) return [];
+      clauses.push({ ...clause, fields: [field] });
+    }
+    if (!clauses.length && !tags.length) return [];
+    const tree = clauses.length === 1 ? clauses[0]
+      : clauses.length ? { combineWith: 'AND' as const, queries: clauses } : MiniSearch.wildcard;
+    const results = this.mini.search(tree, {
+      ...opts, tokenize: SINGLE_TERM,
+      // Tags are identities: tag:idea does not mean #ideal or a fuzzy near miss.
+      ...(tags.length && { filter: (hit) => {
+        const declared = this.tagSet.get(hit.id)?.map((tag) => tag.toLowerCase()) ?? [];
+        return tags.every((tag) => declared.includes(tag));
+      } }),
+    });
 
     const picked = limit > 0 ? results.slice(0, limit) : results;
     return picked.map((r) => ({
@@ -265,8 +282,8 @@ class QmdEngine {
   /** Free-text terms from a query (operators like `tag:`/`path:` stripped),
    *  used to scan note bodies for highlightable occurrences. */
   queryTerms(query: string): string[] {
-    const { filterText } = parseFielded(query);
-    return (filterText || query)
+    const { freeText } = parseFielded(query);
+    return freeText
       .split(/\s+/)
       .map((t) => t.replace(/^["']|["']$/g, '').trim())
       .filter((t) => t.length >= 2 || hasCjk(t));
@@ -430,27 +447,20 @@ class QmdEngine {
   }
 }
 
-/** Pull `field:` qualifiers out of a query into MiniSearch field filters. */
-function parseFielded(query: string): { filterText: string; fields: string[] } {
-  const fieldMap: Record<string, string> = {
-    tag: 'tags',
-    tags: 'tags',
-    title: 'title',
-    path: 'path',
-    heading: 'headings',
-  };
-  const fields = new Set<string>();
+/** Only recognized operators are special; other text keeps its previous analysis. */
+function parseFielded(query: string) {
+  const fieldMap = new Map([
+    ['tag', 'tags'], ['tags', 'tags'], ['title', 'title'], ['path', 'path'], ['heading', 'headings'],
+  ]);
+  const constraints: { field: string; value: string }[] = [];
   const rest: string[] = [];
-  for (const tok of query.split(/\s+/)) {
-    const m = tok.match(/^(\w+):(.+)$/);
-    if (m && fieldMap[m[1].toLowerCase()]) {
-      fields.add(fieldMap[m[1].toLowerCase()]);
-      rest.push(m[2]);
-    } else {
-      rest.push(tok);
-    }
+  for (const token of query.split(/\s+/)) {
+    const m = /^(\w+):(.+)$/.exec(token);
+    const field = m && fieldMap.get(m[1].toLowerCase());
+    if (m && field) constraints.push({ field, value: m[2] });
+    else rest.push(token);
   }
-  return { filterText: rest.join(' '), fields: [...fields] };
+  return { freeText: rest.join(' ').trim(), constraints };
 }
 
 export const qmd = new QmdEngine();

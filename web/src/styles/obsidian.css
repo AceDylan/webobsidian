@@ -1814,3 +1814,9 @@ audio.media-embed { display: block; width: min(100%, 480px); max-width: 100%; ma
 }
 .image-lightbox-close:hover { background: rgba(255, 255, 255, .18); }
 .image-lightbox-close svg { width: 22px; height: 22px; }
+
+dialog.rename-links-dialog { margin: auto; color: var(--text-normal); width: min(34rem, 92vw); max-height: 85vh; overflow: auto; }
+.rename-links-dialog::backdrop { background: rgba(0, 0, 0, .45); }
+.rename-links-dialog p, .rename-links-dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rename-links-dialog pre { max-height: 38vh; overflow: auto; font-size: .88em; }
+.rename-links-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .6em; }

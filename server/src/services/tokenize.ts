@@ -77,6 +77,7 @@ export function tokenize(text: string): string[] {
 }
 
 export interface QueryNode {
+  fields?: string[];
   combineWith?: 'AND' | 'OR';
   prefix?: boolean;
   fuzzy?: number | boolean;
@@ -88,10 +89,10 @@ export interface QueryNode {
  * single terms). Words keep the configured prefix/fuzzy matching and are OR-ed, as before;
  * each CJK run must match all of its bigrams. Null when there is nothing to search for.
  */
-export function buildQuery(text: string, opts: { prefix: boolean; fuzzy: number | boolean }): QueryNode | null {
+export function buildQuery(text: string, opts: { prefix: boolean; fuzzy: number | boolean }, combine: 'AND' | 'OR' = 'OR'): QueryNode | null {
   const { words, cjkRuns } = analyze(text);
   const queries: Array<string | QueryNode> = [];
-  if (words.length) queries.push({ combineWith: 'OR', prefix: opts.prefix, fuzzy: opts.fuzzy, queries: words });
+  if (words.length) queries.push({ combineWith: combine, prefix: opts.prefix, fuzzy: opts.fuzzy, queries: words });
   for (const run of cjkRuns) {
     if (run.length === 1) {
       queries.push({ prefix: true, fuzzy: false, queries: run });
@@ -100,5 +101,5 @@ export function buildQuery(text: string, opts: { prefix: boolean; fuzzy: number 
     const pairs = cjkTerms(run).slice(0, -1); // the bigrams; the trailing single character is implied
     queries.push({ combineWith: 'AND', prefix: false, fuzzy: false, queries: [...new Set(pairs)] });
   }
-  return queries.length ? { combineWith: 'OR', queries } : null;
+  return queries.length ? { combineWith: combine, queries } : null;
 }

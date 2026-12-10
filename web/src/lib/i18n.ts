@@ -5,6 +5,17 @@
  */
 
 const ZH: Record<string, string> = {
+  Cancel: '取消',
+  'Review incoming links': '预览引用此笔记的双链',
+  'Only unambiguous wikilinks in the body of visible Markdown notes can be updated. Review other link formats manually.': '只更新可见 Markdown 笔记正文中能够唯一定位目标的双链。其他格式的链接请手动检查。',
+  'Rename only': '仅重命名',
+  'Rename and update links': '重命名并更新双链',
+  'Rename cancelled': '已取消重命名',
+  'Renamed; review remaining links': '已重命名，以下引用需手动检查',
+  'Ambiguous target': '存在同名笔记',
+  'Target cannot be resolved safely': '无法唯一定位目标',
+  'Not scanned or not safe to write': '无法读取或无法安全写入',
+  'Changed or could not be updated': '文件已变更或未能写入',
   // Empty workspace (Workspace.tsx)
   'No note is open': '还没有打开笔记',
   'Recent notes': '最近打开',

@@ -48,7 +48,10 @@ stack runs from a single `docker compose up`.
 - 🕸️ **Graph view** — force-directed graph built from your wikilinks, with fly-to node
   search and highlighting.
 - 🔗 **Backlinks & outline** — right sidebar tab strip: Backlinks (linked **and** unlinked
-  mentions), Outgoing links (resolved/unresolved), Tags and Outline.
+  mentions), Outgoing links (resolved/unresolved), Tags and Outline. When renaming or moving
+  an individual Markdown note in the web UI, preview affected notes and choose whether to
+  update incoming wikilinks. Ambiguous links and concurrent edits are left for review.
+  This does not rewrite ordinary Markdown URLs, attachments, frontmatter or directory moves.
 - 🔍 **QMD search** — fast full-text + fielded search (`tag:`, `path:`, `title:`), fuzzy +
   prefix matching, incremental indexing, persisted to disk for fast startup.
 - 🔄 **GitHub sync** — native `git` pull / commit / push with **Git LFS** for large
@@ -262,7 +265,7 @@ curl -X PUT -H "X-API-Key: $KEY" -H 'Content-Type: application/json' \
   -d '{"content":"# From the agent\n\nHello vault."}' \
   "$BASE/notes/Agent/Generated.md"
 
-# search (fielded queries supported: tag:, path:, title:)
+# exact tag AND free text; path:, title: and heading: can also be combined
 curl -H "X-API-Key: $KEY" "$BASE/search?q=tag:idea%20graph&limit=5"
 ```
 
