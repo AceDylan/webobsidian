@@ -52,6 +52,11 @@ api.write = async (path: string, content: string, expectedVersion?: string) => {
   put(path, content);
   return { ok: true, path, version: files.get(path)!.version } as const;
 };
+api.create = async (path: string, content: string) => {
+  if (files.has(path)) throw new ApiError('Destination already exists', 409);
+  put(path, content);
+  return { ok: true, path, version: files.get(path)!.version };
+};
 api.tree = async () => ({ name: '', path: '', type: 'folder', children: [] });
 api.putUiState = async () => ({ ok: true });
 
@@ -387,4 +392,54 @@ test('a stale Hub path never opens a same-named note, even against a server with
   assert.equal(s().content, 'same name, wrong note');
   assert.deepEqual(writes.map(w => w.path), ['current.md']);
   assert.equal(files.get('current.md')!.content, 'current unsaved draft');
+});
+
+test('a daily note opens only its exact path and never initializes after a transient read error', async () => {
+  reset();
+  const d = new Date();
+  const iso = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const path = `Daily/${iso}.md`;
+  put(`Archive/${iso}.md`, 'wrong note');
+  put(path, 'existing diary');
+  const originalRead = api.read, originalCreate = api.create;
+  let creates = 0;
+  api.create = async (p, body) => { creates++; return originalCreate(p, body); };
+  try {
+    api.read = async () => { throw new ApiError('temporary read failure', 503); };
+    await s().openDailyNote();
+    assert.equal(creates, 0);
+    assert.equal(files.get(path)?.content, 'existing diary');
+    assert.match(s().toast, /temporary read failure/);
+    api.read = originalRead;
+    await s().openDailyNote();
+    assert.equal(creates, 0);
+    assert.equal(s().content, 'existing diary');
+    files.delete(path);
+    api.create = async (p, body) => {
+      assert.equal(p, path);
+      put(p, 'won on mobile');
+      return originalCreate(p, body);
+    };
+    await s().openDailyNote();
+    assert.equal(s().content, 'won on mobile');
+    assert.equal(files.get(`Archive/${iso}.md`)?.content, 'wrong note');
+    files.delete(path);
+    api.create = originalCreate;
+    await s().openDailyNote();
+    assert.equal(files.get(path)?.content, '# ' + iso + '\n\n');
+    assert.equal(s().activePath, path);
+    assert.equal(writes.length, 0);
+  } finally { api.read = originalRead; api.create = originalCreate; }
+});
+
+test('stale tree cannot overwrite another Untitled note or canvas', async () => {
+  reset();
+  put('Untitled.md', 'from mobile'); put('Untitled 1.md', 'previous');
+  put('Untitled.canvas', '{"original":true}');
+  await s().newNote(); await s().newCanvas();
+  assert.equal(files.get('Untitled.md')?.content, 'from mobile');
+  assert.equal(files.get('Untitled 1.md')?.content, 'previous');
+  assert.equal(files.get('Untitled 2.md')?.content, '');
+  assert.equal(files.get('Untitled.canvas')?.content, '{"original":true}');
+  assert.deepEqual(JSON.parse(files.get('Untitled 1.canvas')!.content), { nodes: [], edges: [] });
 });

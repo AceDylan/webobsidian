@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore, type TreeSort } from '../lib/store';
 import { api, type TreeNode } from '../lib/api';
-import { findNode, pruneDescendants } from '../lib/tree';
+import { pruneDescendants } from '../lib/tree';
 import { pathToUrl } from '../lib/urlsync';
 import Icon from './Icon';
 import { t } from '../lib/i18n';
@@ -116,22 +116,6 @@ function visibleOrder(): string[] {
     .filter(Boolean);
 }
 
-/**
- * Pick a name for `base` inside `targetDir` that doesn't collide with an
- * existing child — appends " copy" / " copy N" before the extension, like Obsidian.
- */
-function uniqueChildName(tree: TreeNode | null, targetDir: string, base: string): string {
-  const folder = targetDir ? findNode(tree, targetDir) : tree;
-  const taken = new Set((folder?.children ?? []).map((c) => c.name.toLowerCase()));
-  if (!taken.has(base.toLowerCase())) return base;
-  const dot = base.lastIndexOf('.');
-  const stem = dot > 0 ? base.slice(0, dot) : base;
-  const ext = dot > 0 ? base.slice(dot) : '';
-  let name = `${stem} copy${ext}`;
-  for (let i = 1; taken.has(name.toLowerCase()); i++) name = `${stem} copy ${i}${ext}`;
-  return name;
-}
-
 function Node({ node, depth }: { node: TreeNode; depth: number }) {
   const expanded = useStore((s) => s.expanded);
   const toggleFolder = useStore((s) => s.toggleFolder);
@@ -218,14 +202,11 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
   };
 
   const doCopy = async () => {
-    const r = await api.read(node.path).catch(() => null);
-    if (!r) return;
-    const content = typeof r === 'string' ? r : r.content;
-    const dot = node.path.lastIndexOf('.');
-    const copyPath = dot > 0 ? `${node.path.slice(0, dot)} copy${node.path.slice(dot)}` : `${node.path} copy`;
-    await api.write(copyPath, content);
-    await loadTree();
-    notify(t('Made a copy'));
+    try {
+      await api.copy(node.path, node.path, true);
+      await loadTree();
+      notify(t('Made a copy'));
+    } catch (error) { notify(error instanceof Error ? error.message : t('Copy failed')); }
   };
   const doMove = () => setMovePath(node.path);
 
@@ -260,10 +241,9 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
       return;
     }
     // copy — recursive server-side copy (works for both files and folders).
-    const name = uniqueChildName(useStore.getState().tree, targetDir, base);
-    const to = targetDir ? `${targetDir}/${name}` : name;
+    const to = targetDir ? `${targetDir}/${base}` : base;
     try {
-      await api.copy(clip.path, to);
+      await api.copy(clip.path, to, true);
       await loadTree();
       notify(t('Pasted'));
     } catch (e: any) {
@@ -545,9 +525,8 @@ export default function FileTree() {
       }
       return;
     }
-    const name = uniqueChildName(useStore.getState().tree, '', base);
     try {
-      await api.copy(clip.path, name);
+      await api.copy(clip.path, base, true);
       await loadTree();
       notify(t('Pasted'));
     } catch (e: any) {

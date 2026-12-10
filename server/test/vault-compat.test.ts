@@ -89,6 +89,29 @@ test('failed atomic text saves remove their temporary file', async () => {
 
   await assert.rejects(vault.writeFileText('blocked.md', 'cannot replace a directory'));
 
-  const leftovers = (await fs.readdir(vaultRoot)).filter((name) => name.startsWith('blocked.md.tmp-'));
+  const leftovers = (await fs.readdir(vaultRoot)).filter((name) => name.startsWith('.wo-write-'));
   assert.deepEqual(leftovers, []);
+});
+
+test('an external creator at the publication boundary wins without losing its bytes', async () => {
+  const target = path.join(vaultRoot, 'photo notes.md');
+  const link = fs.link;
+  fs.link = async (old, dest) => {
+    if (dest === target) await fs.writeFile(target, 'written by another app', { flag: 'wx' });
+    return link(old, dest);
+  };
+  try {
+    await assert.rejects(vault.createFileText('photo notes.md', 'template'), { status: 409, code: 'EEXIST' });
+    assert.equal(await fs.readFile(target, 'utf8'), 'written by another app');
+    assert.deepEqual((await fs.readdir(vaultRoot)).filter((n) => n.startsWith('.wo-write-')), []);
+  } finally { fs.link = link; }
+});
+
+test('versioned rename rejects a changed source before moving it', async () => {
+  await fs.writeFile(path.join(vaultRoot, 'source.md'), 'previewed');
+  const opened = await vault.fileVersion('source.md');
+  await fs.writeFile(path.join(vaultRoot, 'source.md'), 'edited outside the app');
+  await assert.rejects(vault.rename('source.md', 'destination.md', opened), { status: 409 });
+  assert.equal(await fs.readFile(path.join(vaultRoot, 'source.md'), 'utf8'), 'edited outside the app');
+  await assert.rejects(fs.stat(path.join(vaultRoot, 'destination.md')), { code: 'ENOENT' });
 });

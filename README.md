@@ -68,6 +68,13 @@ stack runs from a single `docker compose up`.
 
 ---
 
+**Safe file operations:** Linux and macOS servers (including the desktop app) use
+Python 3's standard library to request a native no-overwrite move; Windows uses
+built-in Windows PowerShell. Docker includes the required runtime. If the
+runtime or filesystem does not support this operation, move/copy reports an
+error and leaves the existing destination alone. Cross-filesystem moves are
+not emulated by deleting the source.
+
 ## 🚀 Quick start (Docker)
 
 ```bash

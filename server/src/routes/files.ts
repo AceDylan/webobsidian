@@ -46,7 +46,7 @@ filesRouter.get(
     }
     // Obsidian-style resolution: if the exact path doesn't exist (e.g. an embed
     // `![[image.jpg]]` that lives in Attachments/), resolve it by basename.
-    if (!(await vault.exists(rel))) {
+    if (req.query.exact !== '1' && !(await vault.exists(rel))) {
       const resolved = resolveFile(rel);
       if (!resolved || !(await vault.exists(resolved))) {
         res.status(404).json({ error: 'Not found' });
@@ -90,6 +90,21 @@ filesRouter.put(
     const { version } = await vault.writeFileText(rel, content, expectedVersion);
     reindex({ upsert: rel, added: rel });
     res.json({ ok: true, path: rel, version });
+  }),
+);
+
+// Unlike PUT, POST is always create-only; a competing writer wins with 409.
+filesRouter.post(
+  '/content',
+  asyncHandler(async (req, res) => {
+    const { path: rel, content } = req.body ?? {};
+    if (typeof rel !== 'string' || !rel || typeof content !== 'string') {
+      res.status(400).json({ error: 'path and content required' });
+      return;
+    }
+    const { version } = await vault.createFileText(rel, content);
+    reindex({ upsert: rel, added: rel });
+    res.status(201).json({ ok: true, path: rel, version });
   }),
 );
 
@@ -149,15 +164,15 @@ filesRouter.post(
       res.status(400).json({ error: 'from and to required' });
       return;
     }
-    const copied = await vault.copy(from, to);
-    for (const f of copied) {
+    const copied = await vault.copy(from, to, req.body?.numbered === true);
+    for (const f of copied.files) {
       if (isMd(f)) {
         void qmd.upsert(f).catch(() => {});
         void updateLinkGraphForFile(f).catch(() => {});
       }
     }
     scheduleAutoCommitOnSave();
-    res.json({ ok: true, from, to });
+    res.json({ ok: true, from, to: copied.to });
   }),
 );
 

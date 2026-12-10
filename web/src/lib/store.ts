@@ -510,7 +510,7 @@ export function installDraftGuards(): () => void {
 }
 
 /** A file name next to `path` for the local text of a save conflict, e.g. `Note (conflict copy 2026-12-01 153012).md`. */
-function conflictCopyPath(path: string, tree: TreeNode | null): string {
+function conflictCopyPath(path: string): string {
   const slash = path.lastIndexOf('/');
   const dir = slash >= 0 ? path.slice(0, slash + 1) : '';
   const name = path.slice(slash + 1);
@@ -521,9 +521,43 @@ function conflictCopyPath(path: string, tree: TreeNode | null): string {
   const p2 = (n: number) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
   const base = `${stem} (${t('conflict copy')} ${stamp})`;
-  let candidate = `${dir}${base}${ext}`;
-  for (let i = 2; findNode(tree, candidate); i++) candidate = `${dir}${base} ${i}${ext}`;
-  return candidate;
+  return `${dir}${base}${ext}`;
+}
+
+/** The tree is only a naming hint. Exclusive POST/mkdir, not this snapshot,
+ * decides which client owns the name; retry only a definite name collision. */
+async function createNumbered(
+  first: string, tree: TreeNode | null, create: (path: string) => Promise<unknown>, start = 1,
+): Promise<string> {
+  const slash = first.lastIndexOf('/');
+  const dir = first.slice(0, slash + 1);
+  const name = first.slice(slash + 1);
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : '';
+  const parent = dir ? findNode(tree, dir.slice(0, -1)) : tree;
+  const taken = new Set((parent?.children ?? []).map((c) => c.name.toLowerCase()));
+  let conflicts = 0;
+  for (let i = 0; ; i++) {
+    const candidate = `${stem}${i ? ' ' + (i + start - 1) : ''}${ext}`;
+    if (taken.has(candidate.toLowerCase())) continue;
+    const path = dir + candidate;
+    try { await create(path); return path; }
+    catch (error) {
+      if (!(error instanceof ApiError && error.status === 409) || ++conflicts >= 100) throw error;
+    }
+  }
+}
+
+async function newUntitled(dir: string | undefined, ext: string, body: string): Promise<void> {
+  const state = useStore.getState();
+  const base = (dir ?? '').replace(/\/+$/, '');
+  try {
+    const path = await createNumbered(`${base ? base + '/' : ''}Untitled.${ext}`, state.tree, (p) => api.create(p, body));
+    await state.loadTree();
+    await state.openFile(path);
+    if (base) state.revealInTree(path);
+  } catch (e) { state.notify(e instanceof Error ? e.message : t('Could not create note')); }
 }
 
 // Only start saving after the initial load; suppress while applying remote/initial state.
@@ -608,9 +642,9 @@ export const useStore = create<AppState>()(
         const s = get();
         const path = s.activePath;
         if (!path || s.contentPath !== path || !TEXT_RE.test(path)) return;
-        const copyPath = conflictCopyPath(path, s.tree);
+        let copyPath: string;
         try {
-          await api.write(copyPath, s.content);
+          copyPath = await createNumbered(conflictCopyPath(path), s.tree, (p) => api.create(p, s.content), 2);
         } catch (error) {
           get().notify(t('Could not save a copy: {message}', { message: error instanceof Error ? error.message : '' }), 0);
           return;
@@ -891,33 +925,17 @@ export const useStore = create<AppState>()(
       },
 
       createNote: async (path, body) => {
-        await api.write(path, body ?? '');
+        try { await api.create(path, body ?? ''); }
+        catch (e) {
+          // A resolved wikilink can appear on another device while it is being opened.
+          if (!(e instanceof ApiError && e.status === 409)) throw e;
+        }
         await get().loadTree();
         await get().openFile(path);
       },
 
-      newNote: async (dir) => {
-        // Pick the first free "Untitled" name in the target folder, like Obsidian.
-        const base = (dir ?? '').replace(/\/+$/, '');
-        const folder = base ? findNode(get().tree, base) : get().tree;
-        const taken = new Set((folder?.children ?? []).map((c) => c.name.toLowerCase()));
-        let name = 'Untitled.md';
-        for (let i = 1; taken.has(name.toLowerCase()); i++) name = `Untitled ${i}.md`;
-        const path = base ? `${base}/${name}` : name;
-        await get().createNote(path, '');
-        if (base) get().revealInTree(path);
-      },
-
-      newCanvas: async (dir) => {
-        const base = (dir ?? '').replace(/\/+$/, '');
-        const folder = base ? findNode(get().tree, base) : get().tree;
-        const taken = new Set((folder?.children ?? []).map((c) => c.name.toLowerCase()));
-        let name = 'Untitled.canvas';
-        for (let i = 1; taken.has(name.toLowerCase()); i++) name = `Untitled ${i}.canvas`;
-        const path = base ? `${base}/${name}` : name;
-        await get().createNote(path, '{\n\t"nodes":[],\n\t"edges":[]\n}');
-        if (base) get().revealInTree(path);
-      },
+      newNote: (dir) => newUntitled(dir, 'md', ''),
+      newCanvas: (dir) => newUntitled(dir, 'canvas', '{\n\t"nodes":[],\n\t"edges":[]\n}'),
 
       renamingPath: null,
       setRenamingPath: (path) => set({ renamingPath: path }),
@@ -926,12 +944,10 @@ export const useStore = create<AppState>()(
         // Create an "Untitled" folder (unique name) and drop straight into inline
         // rename — same as Obsidian, no prompt.
         const base = (dir ?? '').replace(/\/+$/, '');
-        const parent = base ? findNode(get().tree, base) : get().tree;
-        const taken = new Set((parent?.children ?? []).map((c) => c.name.toLowerCase()));
-        let name = 'Untitled';
-        for (let i = 1; taken.has(name.toLowerCase()); i++) name = `Untitled ${i}`;
-        const path = base ? `${base}/${name}` : name;
-        await api.createFolder(path);
+        let path: string;
+        try {
+          path = await createNumbered(`${base ? base + '/' : ''}Untitled`, get().tree, (p) => api.createFolder(p));
+        } catch (e) { get().notify(e instanceof Error ? e.message : t('Could not create folder')); return; }
         await get().loadTree();
         // Make sure the new row is rendered (expand ancestors + open the Files panel)…
         if (base) {
@@ -951,16 +967,20 @@ export const useStore = create<AppState>()(
         ).padStart(2, '0')}`;
         const path = `Daily/${iso}.md`;
         try {
-          const { path: existing } = await api.resolve(iso);
-          if (existing) {
-            await get().openFile(existing);
+          try {
+            await get().openFile(path); // exact GET; includes the dirty-note navigation guard
             return;
+          } catch (e) {
+            if (!(e instanceof ApiError && e.status === 404)) throw e;
           }
-        } catch {
-          /* none */
-        }
-        await get().createNote(path, `# ${iso}\n\n`);
-        get().notify(`Daily note ${iso} ready`);
+          try { await api.create(path, `# ${iso}\n\n`); }
+          catch (e) {
+            if (!(e instanceof ApiError && e.status === 409)) throw e;
+            // Another device just created today's note. Open its text; never PUT a template.
+          }
+          await get().loadTree();
+          await get().openFile(path);
+        } catch (e) { get().notify(e instanceof Error ? e.message : t('Could not load the note')); }
       },
 
       hydrate: async () => {

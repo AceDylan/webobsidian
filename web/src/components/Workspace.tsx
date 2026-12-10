@@ -162,11 +162,13 @@ export default function Workspace() {
         onClick: async () => {
           const to = prompt('Rename / move to (vault-relative path):', path);
           if (to && to !== path) {
-            if (!(await useStore.getState().prepareMove([path]))) return;
-            await api.rename(path, to);
-            await closeTab(path, { gone: true });
-            await loadTree();
-            await openFile(to);
+            try {
+              if (!(await useStore.getState().prepareMove([path]))) return;
+              await api.rename(path, to);
+              await closeTab(path, { gone: true });
+              await loadTree();
+              await openFile(to);
+            } catch (error) { notify(error instanceof Error ? error.message : t('Rename failed')); }
           }
         },
       };
@@ -179,14 +181,11 @@ export default function Workspace() {
         label: t('Make a copy'),
         icon: 'file-plus',
         onClick: async () => {
-          const r = await api.read(path).catch(() => null);
-          if (!r) return;
-          const body = typeof r === 'string' ? r : r.content;
-          const dot = path.lastIndexOf('.');
-          const copyPath = dot > 0 ? `${path.slice(0, dot)} copy${path.slice(dot)}` : `${path} copy`;
-          await api.write(copyPath, body);
-          await loadTree();
-          notify(t('Made a copy'));
+          try {
+            await api.copy(path, path, true);
+            await loadTree();
+            notify(t('Made a copy'));
+          } catch (error) { notify(error instanceof Error ? error.message : t('Copy failed')); }
         },
       };
       items = [

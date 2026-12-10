@@ -129,18 +129,22 @@ export const api = {
   // files
   tree: () => req<TreeNode>('/api/files/'),
   read: (path: string) =>
-    req<FileContent>(`/api/files/content?path=${encodeURIComponent(path)}`),
+    req<FileContent>(`/api/files/content?path=${encodeURIComponent(path)}&exact=1`),
   write: (path: string, content: string, expectedVersion?: string) =>
     req<{ ok: true; path: string; version: string }>('/api/files/content', {
       method: 'PUT',
       body: JSON.stringify({ path, content, ...(expectedVersion === undefined ? {} : { expectedVersion }) }),
     }),
+  create: (path: string, content: string) =>
+    req<{ ok: true; path: string; version: string }>('/api/files/content', {
+      method: 'POST', body: JSON.stringify({ path, content }),
+    }),
   createFolder: (path: string) =>
     req<{ ok: true }>('/api/files/folder', { method: 'POST', body: JSON.stringify({ path }) }),
   rename: (from: string, to: string) =>
     req<{ ok: true }>('/api/files/rename', { method: 'PATCH', body: JSON.stringify({ from, to }) }),
-  copy: (from: string, to: string) =>
-    req<{ ok: true }>('/api/files/copy', { method: 'POST', body: JSON.stringify({ from, to }) }),
+  copy: (from: string, to: string, numbered = false) =>
+    req<{ ok: true; from: string; to: string }>('/api/files/copy', { method: 'POST', body: JSON.stringify({ from, to, numbered }) }),
   remove: (path: string) =>
     req<{ ok: true; trashed?: string; deleted?: string }>(
       `/api/files/?path=${encodeURIComponent(path)}`,

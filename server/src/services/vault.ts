@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
+import { destinationExists, renameNoReplace } from '../lib/renameNoReplace.js';
 import { getSettings } from './settings.js';
 
 export interface TreeNode {
@@ -322,6 +323,12 @@ export async function writeFileText(
   return withTextWriteLock(abs, () => writeTextLocked(abs, content, expectedVersion));
 }
 
+/** Create a complete note without ever replacing an existing path. */
+export async function createFileText(rel: string, content: string): Promise<{ version: string }> {
+  const abs = await resolveInVault(rel);
+  return withTextWriteLock(abs, () => writeTextLocked(abs, content, undefined, true));
+}
+
 /**
  * Read-modify-write a text file under its per-path write lock, so no other write
  * through this process (web saves, agent PUT/PATCH) can interleave. `update` gets the
@@ -348,25 +355,20 @@ export async function updateFileText(
 }
 
 /** Atomic replace of a text file; the caller holds the path's write lock. */
-async function writeTextLocked(abs: string, content: string, expectedVersion?: string): Promise<{ version: string }> {
+async function writeTextLocked(abs: string, content: string, expectedVersion?: string, createOnly = false): Promise<{ version: string }> {
   await assertExpectedVersion(abs, expectedVersion);
   const parentMetadata = await ensureDirectoryTree(path.dirname(abs));
-  const tmp = `${abs}.tmp-${randomBytes(8).toString('hex')}`;
-  let tempOwned = false;
+  const tmp = path.join(path.dirname(abs), `.wo-write-${randomBytes(8).toString('hex')}`);
+  const handle = await fs.open(tmp, 'wx');
   let renamed = false;
   try {
-    const handle = await fs.open(tmp, 'wx');
-    tempOwned = true;
-    try {
-      await handle.writeFile(content, { encoding: 'utf8' });
-    } finally {
-      await handle.close();
-    }
+    await handle.writeFile(content, { encoding: 'utf8' });
 
     // Check again immediately before replacement. The in-process lock closes
     // races between web/agent requests; this second check also catches an
     // external editor changing the file while the temp file was prepared.
     const current = await statOrNull(abs);
+    if (createOnly && current) throw destinationExists();
     if (expectedVersion !== undefined && (!current || versionFromStat(current) !== expectedVersion)) {
       throw conflictError();
     }
@@ -377,11 +379,28 @@ async function writeTextLocked(abs: string, content: string, expectedVersion?: s
     const metadata = current ? metadataFromStat(current) : parentMetadata;
     const mode = current ? Number(current.mode & 0o7777n) : fileModeFromDirectory(metadata.mode);
     await applyMetadata(tmp, metadata, mode);
-    await fs.rename(tmp, abs);
+    if (createOnly) {
+      // Publish a fully written inode. link() is atomic and fails on any existing
+      // directory entry (including a dangling symlink); never open the target for writing.
+      try { await fs.link(tmp, abs); }
+      catch (e: any) {
+        if (e.code === 'EEXIST') throw destinationExists();
+        if (!['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'ENOSYS'].includes(e.code)) throw e;
+        await renameNoReplace(tmp, abs); // e.g. a filesystem without hard links
+        renamed = true;
+      }
+      if (!renamed) await fs.unlink(tmp); // before stat: unlink changes inode ctime
+    } else {
+      // Metadata preparation may yield; recheck after it as close to publication as possible.
+      await assertExpectedVersion(abs, expectedVersion);
+      await fs.rename(tmp, abs);
+    }
     renamed = true;
-    return { version: versionFromStat(await fs.stat(abs, { bigint: true })) };
+    // Stat our own inode, never a different note swapped into the path before the response.
+    return { version: versionFromStat(await handle.stat({ bigint: true })) };
   } finally {
-    if (tempOwned && !renamed) await fs.rm(tmp, { force: true }).catch(() => {});
+    await handle.close();
+    if (!renamed) await fs.rm(tmp, { force: true }).catch(() => {});
   }
 }
 
@@ -417,7 +436,12 @@ export async function writeFileBuffer(rel: string, buf: Buffer): Promise<void> {
 
 export async function createFolder(rel: string): Promise<void> {
   const abs = await resolveInVault(rel);
-  await ensureDirectoryTree(abs);
+  if (abs === await getVaultRoot()) throw destinationExists();
+  const policy = await ensureDirectoryTree(path.dirname(abs));
+  const mode = directoryModeFromAncestor(policy.mode);
+  try { await fs.mkdir(abs, { mode }); }
+  catch (e: any) { if (e.code === 'EEXIST') throw destinationExists(); throw e; }
+  await applyMetadata(abs, policy, mode);
 }
 
 /**
@@ -456,40 +480,71 @@ export async function exists(rel: string): Promise<boolean> {
   }
 }
 
-export async function rename(from: string, to: string): Promise<void> {
+export async function rename(from: string, to: string, expectedVersion?: string): Promise<void> {
   const absFrom = await resolveInVault(from);
   const absTo = await resolveInVault(to);
-  await fs.mkdir(path.dirname(absTo), { recursive: true });
-  await fs.rename(absFrom, absTo);
+  const root = await getVaultRoot();
+  assertMovePaths(root, absFrom, absTo);
+  await ensureDirectoryTree(path.dirname(absTo));
+  // Coordinate with this process's versioned editors on both names as well.
+  const [a, b] = [absFrom, absTo].sort();
+  await withTextWriteLock(a, () => withTextWriteLock(b, async () => {
+    await assertExpectedVersion(absFrom, expectedVersion);
+    await renameNoReplace(absFrom, absTo);
+  }));
 }
 
-/**
- * Recursively copy a file or folder to a new location. Returns the vault-relative
- * paths of every file created (so callers can reindex them). Throws if `to` exists.
- */
-export async function copy(from: string, to: string): Promise<string[]> {
-  const absFrom = await resolveInVault(from);
-  const absTo = await resolveInVault(to);
-  await fs.mkdir(path.dirname(absTo), { recursive: true });
-  await fs.cp(absFrom, absTo, { recursive: true, errorOnExist: true, force: false });
+function assertMovePaths(root: string, from: string, to: string) {
+  if (from === root || to === root || to === from || to.startsWith(from + path.sep)) {
+    throw Object.assign(new Error('Cannot move or copy into itself'), { status: 400 });
+  }
+}
+
+/** Stage off-tree; publish exactly one complete entry without merging or replacing. */
+export async function copy(
+  from: string, requested: string, numbered = false,
+): Promise<{ to: string; files: string[] }> {
   const root = await getVaultRoot();
-  const out: string[] = [];
-  const st = await fs.stat(absTo);
-  if (st.isDirectory()) {
-    async function walk(dir: string) {
-      const entries = await fs.readdir(dir, { withFileTypes: true });
-      for (const e of entries) {
-        if (IGNORED.has(e.name)) continue;
-        const abs = path.join(dir, e.name);
-        if (e.isDirectory()) await walk(abs);
-        else if (e.isFile()) out.push(toRel(root, abs));
+  const absFrom = await resolveInVault(from);
+  const absTo = await resolveInVault(requested);
+  if (absFrom !== absTo || !numbered) assertMovePaths(root, absFrom, absTo);
+  else if (absFrom === root) throw Object.assign(new Error('Cannot copy the vault root'), { status: 400 });
+  const parent = path.dirname(absTo);
+  await ensureDirectoryTree(parent);
+  const staging = await fs.mkdtemp(path.join(parent, '.wo-copy-'));
+  try {
+    const staged = path.join(staging, 'item');
+    await fs.cp(absFrom, staged, { recursive: true, force: false, errorOnExist: true, verbatimSymlinks: true });
+    const files: string[] = [];
+    async function collect(dir: string) {
+      for (const ent of await fs.readdir(dir, { withFileTypes: true })) {
+        if (IGNORED.has(ent.name)) continue;
+        const child = path.join(dir, ent.name);
+        if (ent.isDirectory()) await collect(child);
+        else if (ent.isFile()) files.push(toRel(staged, child));
       }
     }
-    await walk(absTo);
-  } else {
-    out.push(toRel(root, absTo));
+    if ((await fs.lstat(staged)).isDirectory()) await collect(staged);
+    else files.push('');
+    const name = path.basename(absTo);
+    const ext = path.extname(name);
+    const stem = name.slice(0, name.length - ext.length);
+    const taken = numbered ? new Set((await fs.readdir(parent)).map((n) => n.toLowerCase())) : null;
+    for (let i = 0; ; i++) {
+      const candidate = i === 0 ? name : `${stem} copy${i === 1 ? '' : ' ' + (i - 1)}${ext}`;
+      if ((i === 0 && absFrom === absTo) || taken?.has(candidate.toLowerCase())) continue;
+      const dest = path.join(parent, candidate);
+      try { await renameNoReplace(staged, dest); }
+      catch (e: any) {
+        if (numbered && e.code === 'EEXIST') continue; // another process won this name
+        throw e;
+      }
+      const to = toRel(root, dest);
+      return { to, files: files.map((suffix) => suffix ? path.posix.join(to, suffix) : to) };
+    }
+  } finally {
+    await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
   }
-  return out;
 }
 
 /** Permanently delete a file or folder (no trash). */

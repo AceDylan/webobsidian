@@ -96,3 +96,67 @@ test('text reads return a version and stale versioned writes return 409 without 
   assert.equal(typeof compatible.version, 'string');
   assert.equal(await fs.readFile(path.join(vaultRoot, 'note.md'), 'utf8'), 'deliberate tokenless write');
 });
+
+test('exact GET cannot open a different file through basename fallback', async () => {
+  await fs.mkdir(path.join(vaultRoot, 'Archive'), { recursive: true });
+  await fs.writeFile(path.join(vaultRoot, 'Archive/2026-12-10.md'), 'archive entry');
+  await buildFileIndex();
+  assert.equal((await request('/api/files/content?path=Daily%2F2026-12-10.md&exact=1')).status, 404);
+  const fallback = await request('/api/files/content?path=2026-12-10.md');
+  assert.equal((await fallback.json()).path, 'Archive/2026-12-10.md');
+});
+
+test('create-only POSTs return one winner, 409 for collisions, and the matching version', async () => {
+  const rel = 'Daily/race.md';
+  const values = ['writer one', 'writer two', 'writer three'];
+  const responses = await Promise.all(values.map((content) => request('/api/files/content', {
+    method: 'POST', body: JSON.stringify({ path: rel, content }),
+  })));
+  assert.deepEqual(responses.map((r) => r.status).sort(), [201, 409, 409]);
+  const read = await (await request('/api/files/content?exact=1&path=' + encodeURIComponent(rel))).json();
+  const winner = responses.findIndex((r) => r.status === 201);
+  assert.equal((await responses[winner].json()).version, read.version);
+  assert.equal(read.content, values[winner]);
+});
+
+test('concurrent copies and folder pastes allocate unique names without replacing or merging', async () => {
+  const from = 'test.file.bin';
+  const bytes = Buffer.from([1, 0, 0xff, 0x88]);
+  await fs.writeFile(path.join(vaultRoot, from), bytes);
+  await fs.writeFile(path.join(vaultRoot, 'test.file copy.bin'), 'keep');
+  const post = async (source: string, to: string) => {
+    const r = await request('/api/files/copy', { method: 'POST', body: JSON.stringify({ from: source, to, numbered: true }) });
+    assert.equal(r.status, 200);
+    return (await r.json()).to as string;
+  };
+  const copies = await Promise.all(Array.from({ length: 5 }, () => post(from, from)));
+  assert.deepEqual(copies.sort(), [1, 2, 3, 4, 5].map((n) => `test.file copy ${n}.bin`));
+  for (const c of copies) assert.deepEqual(await fs.readFile(path.join(vaultRoot, c)), bytes);
+  assert.equal(await fs.readFile(path.join(vaultRoot, 'test.file copy.bin'), 'utf8'), 'keep');
+  const folder = 'Pasted/Folder';
+  const folders = await Promise.all([post('nested', folder), post('nested', folder)]);
+  assert.deepEqual(folders.sort(), [folder, folder + ' copy']);
+  for (const c of folders) assert.deepEqual(await fs.readFile(path.join(vaultRoot, c, 'image.bin')), Buffer.from([1, 2, 3]));
+});
+
+test('rename rejects live targets including empty directories and races without losing either source', async () => {
+  const move = (from: string, to: string) => request('/api/files/rename', { method: 'PATCH', body: JSON.stringify({ from, to }) });
+  await fs.writeFile(path.join(vaultRoot, 'move a.md'), 'a');
+  await fs.writeFile(path.join(vaultRoot, 'move b.md'), 'b');
+  const dest = "nested/a (test) '1'.md";
+  const rr = await Promise.all(['move a.md', 'move b.md'].map((from) => move(from, dest)));
+  assert.deepEqual(rr.map((v) => v.status).sort(), [200, 409]);
+  const aWon = rr[0].status === 200;
+  assert.equal(await fs.readFile(path.join(vaultRoot, dest), 'utf8'), aWon ? 'a' : 'b');
+  assert.equal(await fs.readFile(path.join(vaultRoot, aWon ? 'move b.md' : 'move a.md'), 'utf8'), aWon ? 'b' : 'a');
+  const src = 'folder source';
+  await fs.mkdir(path.join(vaultRoot, src));
+  await fs.writeFile(path.join(vaultRoot, src, 'source.txt'), 'kept');
+  await fs.mkdir(path.join(vaultRoot, 'empty destination'));
+  const blocked = await move(src, 'empty destination');
+  assert.equal(blocked.status, 409);
+  assert.match((await blocked.json()).error, /already exists/);
+  assert.equal(await fs.readFile(path.join(vaultRoot, src, 'source.txt'), 'utf8'), 'kept');
+  assert.equal((await move(src, 'new folder')).status, 200);
+  assert.equal(await fs.readFile(path.join(vaultRoot, 'new folder/source.txt'), 'utf8'), 'kept');
+});

@@ -15,8 +15,8 @@ FROM node:22-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
-# git + git-lfs are required for vault sync
-RUN apk add --no-cache git git-lfs && git lfs install --system
+# git + git-lfs for sync; python3 calls the native atomic no-replace move syscall.
+RUN apk add --no-cache git git-lfs python3 && git lfs install --system
 
 # Install production deps for the server workspace only
 COPY package.json package-lock.json* ./
