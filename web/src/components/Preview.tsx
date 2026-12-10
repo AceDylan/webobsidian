@@ -3,7 +3,7 @@ import { highlightCode, classHighlighter } from '@lezer/highlight';
 import { LanguageDescription } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { useStore } from '../lib/store';
-import { selectionSearchItems } from '../lib/selectionSearch';
+import { paneSelection, selectionSearchItems } from '../lib/selectionSearch';
 import { renderMarkdown } from '../lib/markdown';
 import { calloutIconSvg } from '../lib/callouts';
 import { openLightbox } from '../lib/imageLightbox';
@@ -215,8 +215,8 @@ export default function Preview({ source, sourcePath }: { source?: string; sourc
     if (title) title.parentElement?.classList.toggle('is-collapsed');
   };
 
-  const onContextMenu = (e: React.MouseEvent) => {
-    const sel = window.getSelection()?.toString() ?? '';
+  const onContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    const sel = paneSelection(e.currentTarget);
     e.preventDefault();
     openContextMenu({
       x: e.clientX,

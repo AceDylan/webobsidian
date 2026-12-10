@@ -850,7 +850,7 @@ export const useStore = create<AppState>()(
         const seq = ++navSeq;
         set({ noteLoading: true }); // the current note is read-only while the next one loads
         try {
-          // Resolve Hub targets before flushing: a stale link must not consume the
+          // Verify Hub and heading targets before flushing: a stale link must not consume the
           // active note's draft or create a tab. Reuse this exact read on success.
           const exact = opts.exactNote || heading ? await readView(path, true) : null;
           if (seq !== navSeq) return false;
@@ -884,7 +884,6 @@ export const useStore = create<AppState>()(
         } finally {
           if (seq === navSeq && get().noteLoading) set({ noteLoading: false });
         }
-
       },
 
       openWikilink: async (raw, sourcePath = get().activePath) => {

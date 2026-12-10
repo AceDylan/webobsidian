@@ -8,7 +8,7 @@ import { languages } from '@codemirror/language-data';
 import { syntaxHighlighting } from '@codemirror/language';
 import { obsidianHighlightStyle } from '../lib/highlight';
 import { useStore } from '../lib/store';
-import { selectionSearchItems } from '../lib/selectionSearch';
+import { paneSelection, selectionSearchItems } from '../lib/selectionSearch';
 import { consumeHeadingJump } from '../lib/headingJump';
 import type { TreeNode } from '../lib/api';
 import { obsidianKeymap } from '../lib/editorCommands';
@@ -186,10 +186,10 @@ export default function Editor() {
     if (v) v.dispatch({ selection: { anchor: 0, head: v.state.doc.length } });
   };
 
-  const onContextMenu = (e: React.MouseEvent) => {
+  const onContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
     const v = view.current;
-    const sel = v ? v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to) : '';
+    const sel = paneSelection(e.currentTarget, v ? v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to) : '');
     openContextMenu({
       x: e.clientX,
       y: e.clientY,

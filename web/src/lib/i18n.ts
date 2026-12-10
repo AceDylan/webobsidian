@@ -61,6 +61,8 @@ const ZH: Record<string, string> = {
   'Insert in {note}': '插入「{note}」',
   'Inserted {path}': '已插入 {path}',
   'Search for “{text}”': '搜索“{text}”',
+  'Open {note}': '打开「{note}」',
+  'Edit note': '编辑笔记',
   'Copy embed': '复制嵌入链接',
   'Upload failed': '上传失败',
   Files: '文件',

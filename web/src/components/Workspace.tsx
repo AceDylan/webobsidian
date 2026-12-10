@@ -430,9 +430,18 @@ export default function Workspace() {
             {pending.length > 1 && ` (${pending.length})`}
           </span>
           <span className="note-notice-actions">
-            <button className="btn" disabled={editablePath !== item.note} onClick={() => {
-              if (insertPendingAttachment(item)) dismiss();
-            }}>{t('Insert in {note}', { note: item.note })}</button>
+            {activePath !== item.note ? (
+              <button className="btn" onClick={() => void openFile(item.note, { exactNote: true }).catch(err =>
+                notify(err instanceof Error ? err.message : t('Could not load the note')))}>
+                {t('Open {note}', { note: item.note })}
+              </button>
+            ) : viewMode === 'reading' ? (
+              <button className="btn" onClick={() => setViewMode('live')}>{t('Edit note')}</button>
+            ) : (
+              <button className="btn" disabled={editablePath !== item.note} onClick={() => {
+                if (insertPendingAttachment(item)) dismiss();
+              }}>{t('Insert in {note}', { note: item.note })}</button>
+            )}
             <button className="btn secondary" onClick={async () => {
               try { await navigator.clipboard.writeText(`![[${item.path}]]`); notify(t('Copied')); }
               catch { notify(`![[${item.path}]]`, 0); }

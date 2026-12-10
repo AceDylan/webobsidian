@@ -7,7 +7,7 @@ import { useStore, GRAPH_PATH } from '../src/lib/store';
 import { findHeading, outline } from '../src/lib/headings';
 import { consumeHeadingJump } from '../src/lib/headingJump';
 import { captureUploadOrigin, insertPendingAttachment, uploadNoteImages, type PendingAttachment } from '../src/lib/noteAttachments';
-import { selectionSearchItems } from '../src/lib/selectionSearch';
+import { paneSelection, selectionSearchItems } from '../src/lib/selectionSearch';
 import { MOBILE_QUERY, COMPACT_QUERY } from '../src/lib/useIsMobile';
 
 let viewport = '';
@@ -167,3 +167,24 @@ for (const screen of [MOBILE_QUERY, COMPACT_QUERY, 'desktop']) {
     assert.equal(s().searchQuery, sel); assert.equal(s().searchRequestId, 3);
   });
 }
+
+test('a heading target that disappears or loses its heading cannot flush the current draft or fall back by basename', async () => {
+  await s().openFile('B.md'); s().setContent('unsaved B'); s().setMobileDrawer('right');
+  await s().openWikilink('A#not present');
+  assert.equal(s().dirty, true); assert.equal(files.get('B.md'), '# B');
+  api.read = async () => ({ path: 'Other/A.md', content: '## 回滚', version: 'other', encoding: 'utf8' });
+  await s().openWikilink('A#回滚');
+  assert.equal(s().activePath, 'B.md'); assert.equal(s().content, 'unsaved B');
+  assert.equal(s().dirty, true); assert.equal(files.get('B.md'), '# B'); assert.equal(s().mobileDrawer, 'right');
+  assert.equal(s().headingJump, null); assert.deepEqual(creates, []); assert.match(s().toast, /not found/i);
+});
+
+test('selection from a read-only widget stays in its own pane, with the editor selection as fallback', () => {
+  const node = {}, outside = {};
+  const selection = { anchorNode: node, focusNode: node, toString: () => 'rendered text' };
+  const root = { ownerDocument: { getSelection: () => selection }, contains: (n: unknown) => n === node } as unknown as HTMLElement;
+  assert.equal(paneSelection(root, 'editor text'), 'rendered text');
+  selection.focusNode = outside;
+  assert.equal(paneSelection(root), '');
+  assert.equal(paneSelection(root, 'editor text'), 'editor text');
+});
