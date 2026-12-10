@@ -11,7 +11,7 @@ the matching prebuilt Electron binary — no cross-compilation, no `node-gyp`.
 
 ## How it works
 
-- **First launch** prompts for a vault folder (default `~/Documents/WebObsidianVault`).
+- **First launch** prompts for a vault folder. If you cancel, you can explicitly use the default `~/Documents/WebObsidianVault` or quit. If a previously selected drive is missing, reconnect it and relaunch; the app does not create a replacement or change your saved path.
 - App data (`settings.json`, search index) lives in Electron's per-user `userData` dir.
 - A random per-install password is generated, passed to the server as
   `WEBOBSIDIAN_PASSWORD`, and used to **auto-login** — no password prompt.

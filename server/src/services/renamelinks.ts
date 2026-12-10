@@ -36,6 +36,51 @@ function safePath(s: string) {
   return !!s && !s.includes('\\') && !s.split('/').some(seg => !seg || seg.startsWith('.') || seg === 'node_modules');
 }
 
+type Span = [number, number];
+
+// Match the Reading view's preprocessing (markdown.ts): stash code, remove
+// comments, then stash display math *before* looking for inline math. A dollar
+// inside any of those must not open/close a different formula. The temporary
+// masks contain no delimiters; edits still use offsets in the untouched source.
+function mathSpans(body: string): Span[] {
+  if (!body.includes('$')) return [];
+  const opaque = (s: string) => '\0'.repeat(s.length);
+  const ranges = (text: string, re: RegExp): Span[] =>
+    Array.from(text.matchAll(re), m => [m.index!, m.index! + m[0].length]);
+  const masked = body.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, opaque).replace(/`[^`\n]+`/g, opaque);
+  const blockComment = /^%%[ \t]*\n[\s\S]*?\n%%[ \t]*$/gm;
+  const block = ranges(masked, blockComment);
+  // Each removed block comment occupies whole lines. Blank out its delimiters
+  // without allowing an inline comment to bridge the surrounding line breaks.
+  const comments = [...block, ...ranges(
+    block.length ? masked.replace(blockComment, m => '\n'.repeat(m.length)) : masked, /%%.+?%%/g,
+  )].sort((a, b) => a[0] - b[0]);
+  const pieces: string[] = [];
+  let end = 0;
+  for (const [a, b] of comments) { pieces.push(masked.slice(end, a)); end = b; }
+  const src = pieces.join('') + masked.slice(end);
+  const displayMath = /\$\$[\s\S]+?\$\$/g;
+  const display = ranges(src, displayMath);
+  const inline = ranges(display.length ? src.replace(displayMath, opaque) : src, /(?<![$\\])\$(?![\s$])(?:\\\$|[^$\n])+?(?<![\s\\])\$(?!\d|\$)/g);
+  // Translate the two surviving delimiter characters back across any deleted
+  // comments. Walking source order avoids a character map for large notes.
+  let j = 0, deleted = 0;
+  const original = (offset: number) => {
+    while (j < comments.length && comments[j][0] - deleted <= offset) {
+      deleted += comments[j][1] - comments[j][0];
+      j++;
+    }
+    return offset + deleted;
+  };
+  const spans: Span[] = [];
+  for (const [a, b] of [...display, ...inline].sort((x, y) => x[0] - y[0])) {
+    const prev = spans.at(-1);
+    if (prev && a <= prev[1]) prev[1] = Math.max(prev[1], b);
+    else spans.push([a, b]);
+  }
+  return spans.map(([a, b]) => [original(a), original(b - 1) + 1]);
+}
+
 interface AstNode {
   type: string; children?: AstNode[];
   position?: { start: { offset?: number }; end: { offset?: number } };
@@ -56,7 +101,7 @@ function inspect(raw: string, from: string, to: string, before: ReturnType<typeo
     offset = open[0].length + end.index + end[0].length;
   }
   const body = raw.slice(offset);
-  const protectedSpans: [number, number][] = [];
+  const protectedSpans: Span[] = [];
   const skip = new Set(['code', 'inlineCode', 'html', 'link', 'image', 'imageReference', 'linkReference', 'definition']);
   const visit = (node: AstNode) => {
     if (skip.has(node.type) && node.position) {
@@ -66,7 +111,7 @@ function inspect(raw: string, from: string, to: string, before: ReturnType<typeo
   visit(parser.parse(body));
   // Obsidian comments are not CommonMark nodes. Ignore delimiters inside
   // existing protected nodes (e.g. a fenced code example containing %%).
-  const comments: [number, number][] = [];
+  const comments: Span[] = [];
   let openComment = -1, protectedIndex = 0;
   for (const m of body.matchAll(/%%/g)) {
     const i = m.index!;
@@ -77,6 +122,7 @@ function inspect(raw: string, from: string, to: string, before: ReturnType<typeo
   }
   if (openComment >= 0) comments.push([openComment, body.length]);
   for (const range of comments) protectedSpans.push(range);
+  for (const range of mathSpans(body)) protectedSpans.push(range);
   protectedSpans.sort((a, b) => a[0] - b[0]);
   let span = 0;
   for (const match of body.matchAll(/\[\[([^\[\]\n\r|#]+)(?:[#|][^\[\]\n\r]*)?\]\]/g)) {

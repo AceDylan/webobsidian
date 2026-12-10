@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { getVaultRoot } from './vault.js';
+import { getVaultRoot, ensureDirectoryTree } from './vault.js';
 import { getSettings, updateSettings } from './settings.js';
 
 /**
@@ -117,7 +117,7 @@ export async function installFromGithub(repo: string): Promise<InstalledPlugin> 
   const id = assertSafeId(manifest.id || clean.split('/')[1]);
   const dir = await pluginsDir();
   const target = path.join(dir, id);
-  await fs.mkdir(target, { recursive: true });
+  await ensureDirectoryTree(target);
   await fs.writeFile(path.join(target, 'manifest.json'), JSON.stringify(manifest, null, 2));
   await fs.writeFile(path.join(target, 'main.js'), await fetchText(assets['main.js']));
   if (assets['styles.css']) {

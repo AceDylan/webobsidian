@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
-import { api, type TreeNode } from '../lib/api';
+import { type TreeNode } from '../lib/api';
 import { pruneDescendants } from '../lib/tree';
 
 /** Collect every folder path in the vault, in tree order. */
@@ -29,8 +29,6 @@ export default function FolderPicker() {
   const setMovePath = useStore((s) => s.setMovePath);
   const tree = useStore((s) => s.tree);
   const loadTree = useStore((s) => s.loadTree);
-  const openFile = useStore((s) => s.openFile);
-  const closeTab = useStore((s) => s.closeTab);
   const notify = useStore((s) => s.notify);
 
   const [q, setQ] = useState('');
@@ -79,20 +77,15 @@ export default function FolderPicker() {
 
   const move = async (folder: string) => {
     const targetDir = folder.replace(/\/+$/, '');
-    const activePath = useStore.getState().activePath;
     setMovePath(null);
-    if (!(await useStore.getState().prepareMove(froms))) return;
     let moved = 0;
-    let reopen: string | null = null;
     for (const src of froms) {
       const b = src.split('/').pop()!;
       const to = targetDir ? `${targetDir}/${b}` : b;
       if (to === src) continue; // already in the chosen folder
       if (targetDir === src || targetDir.startsWith(`${src}/`)) continue; // into self/descendant
       try {
-        await api.rename(src, to);
-        void closeTab(src, { gone: true });
-        if (activePath === src) reopen = to;
+        if (!(await useStore.getState().renamePath(src, to))) continue;
         moved++;
       } catch (e: any) {
         notify(e?.message ?? 'Move failed');
@@ -100,7 +93,6 @@ export default function FolderPicker() {
     }
     await loadTree();
     useStore.getState().setSelected([]);
-    if (reopen) await openFile(reopen);
     if (moved) {
       const dest = folder || 'vault root';
       notify(moved > 1 ? `Moved ${moved} items to ${dest}` : `Moved to ${dest}`);

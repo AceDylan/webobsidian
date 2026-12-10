@@ -226,16 +226,19 @@ async function autoLogin(port: number, secret: string): Promise<void> {
 // ---------------------------------------------------------------------------
 // Vault selection
 // ---------------------------------------------------------------------------
-async function ensureVault(cfg: DesktopConfig): Promise<DesktopConfig> {
+async function ensureVault(cfg: DesktopConfig): Promise<DesktopConfig | null> {
   if (cfg.vaultPath) {
     try {
       const st = await fs.stat(cfg.vaultPath);
       if (st.isDirectory()) return cfg;
-    } catch {
-      /* configured vault vanished — re-pick */
+    } catch (err: any) {
+      if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') throw err;
     }
+    // Do not carry the old sync settings over to an empty replacement.
+    throw new Error(`Your vault directory is unavailable: ${cfg.vaultPath}. Restore the drive or mount and reopen WebObsidian. Your configuration hasn't changed.`);
   }
   const picked = await pickVaultDialog(true);
+  if (!picked) return null;
   cfg.vaultPath = picked;
   await writeConfig(cfg);
   return cfg;
@@ -243,7 +246,7 @@ async function ensureVault(cfg: DesktopConfig): Promise<DesktopConfig> {
 
 // Prompt for a folder. On first run (no window yet) we also offer a sensible
 // default so the user can get going with one click.
-async function pickVaultDialog(firstRun: boolean): Promise<string> {
+async function pickVaultDialog(firstRun: boolean): Promise<string | null> {
   const result = await dialog.showOpenDialog({
     title: 'Choose your vault folder',
     message: 'Select a folder to use as your WebObsidian vault',
@@ -252,17 +255,16 @@ async function pickVaultDialog(firstRun: boolean): Promise<string> {
   });
   if (!result.canceled && result.filePaths[0]) return result.filePaths[0];
 
-  // Cancelled: fall back to (and create) a default vault under Documents.
+  if (!firstRun) return null; // cancelling Switch Vault must not change configuration
   const fallback = path.join(app.getPath('documents'), 'WebObsidianVault');
+  const choice = await dialog.showMessageBox({
+    type: 'question',
+    message: 'Use the default vault folder?',
+    detail: `WebObsidian will use this folder, creating it if needed:\n${fallback}`,
+    buttons: ['Use default folder', 'Quit'], defaultId: 1, cancelId: 1,
+  });
+  if (choice.response !== 0) return null;
   await fs.mkdir(fallback, { recursive: true });
-  if (firstRun) {
-    await dialog.showMessageBox({
-      type: 'info',
-      message: 'Using a default vault',
-      detail: `No folder chosen — your notes will live in:\n${fallback}\n\nYou can switch vaults later from the menu.`,
-      buttons: ['OK'],
-    });
-  }
   return fallback;
 }
 
@@ -302,7 +304,7 @@ function createWindow(): void {
 async function switchVault(): Promise<void> {
   const cfg = await readConfig();
   const picked = await pickVaultDialog(false);
-  if (picked === cfg.vaultPath) return;
+  if (!picked || picked === cfg.vaultPath) return;
   cfg.vaultPath = picked;
   await writeConfig(cfg);
   // Restart cleanly so the server re-indexes against the new vault.
@@ -376,8 +378,8 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     try {
-      let cfg = await readConfig();
-      cfg = await ensureVault(cfg);
+      const cfg = await ensureVault(await readConfig());
+      if (!cfg) { app.quit(); return; }
       await writeConfig(cfg); // persist freshly-generated secret on first run
       await startServer(cfg);
       buildMenu();

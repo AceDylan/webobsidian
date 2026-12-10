@@ -15,7 +15,7 @@
 //     save failed or conflicted and is not resolved);
 //   - an open-note we cannot honour because the current note's edits cannot be saved
 //     is answered {ok:false, reason:'save-blocked', holding:<current path>} and we stay
-//     on that note; other failures carry reason 'not-found' | 'invalid' | 'error';
+//     on that note; other failures carry reason 'not-found' | 'invalid' | 'reauth' | 'error';
 //   - {source:'hub', type:'flush', id} saves now and is answered
 //     {source:'webobsidian', type:'flush', id, ok, dirty} (ok:true when nothing is unsaved).
 // Messages an older Hub does not know are simply ignored by it.
@@ -32,7 +32,7 @@ export function cleanNotePath(value: unknown): string {
   return text.split('/').some((part) => !part || part.startsWith('.')) ? '' : text;
 }
 
-export type OpenNoteReason = 'save-blocked' | 'not-found' | 'invalid' | 'error';
+export type OpenNoteReason = 'save-blocked' | 'not-found' | 'invalid' | 'reauth' | 'error';
 
 /** Only a confirmed open result can report success to the Hub. */
 export interface OpenNoteResult {
@@ -68,9 +68,9 @@ function toHub(message: Record<string, unknown>, target?: MessageEventSource | n
 
 type HubMessage = { source?: unknown; type?: unknown; id?: unknown; path?: unknown };
 
-function reasonOf(error: unknown): OpenNoteReason {
+export function openNoteErrorReason(error: unknown): OpenNoteReason {
   const status = (error as { status?: unknown } | null)?.status;
-  return status === 404 ? 'not-found' : 'error';
+  return status === 404 ? 'not-found' : status === 400 ? 'invalid' : status === 401 ? 'reauth' : 'error';
 }
 
 function isResult(value: unknown): value is OpenNoteResult {
@@ -119,7 +119,7 @@ export function onHubOpenNote(open: (path: string) => Promise<OpenNoteResult>, b
       .then(() => open(path))
       .then(
         (result) => reply(isResult(result) ? result : { ok: false, reason: 'error' }),
-        (error) => reply({ ok: false, reason: reasonOf(error) }),
+        (error) => reply({ ok: false, reason: openNoteErrorReason(error) }),
       );
   };
   window.addEventListener('message', onMessage);

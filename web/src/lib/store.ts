@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 import { api, ApiError, type TreeNode, type ShareRecord } from './api';
 import { findNode } from './tree';
-import { clearDraft, readDraft, writeDraft, type Draft } from './drafts';
+import { clearDraft, listDrafts, readDraft, writeDraft, type Draft } from './drafts';
 import { t } from './i18n';
-import { findHeading, wikiTarget, type HeadingTarget } from './headings';
+import { findAnchor, wikiTarget, type NoteAnchor } from './headings';
 import { usesDrawerLayout } from './useIsMobile';
 
 /** Per-tab id so we can ignore the echo of our own server-pushed state change. */
@@ -25,8 +25,8 @@ export interface Tab {
 }
 
 export interface OpenFileOptions {
-  /** Open only if the note contains the requested heading. */
-  heading?: HeadingTarget;
+  /** Open only if the note contains the requested heading or block. */
+  heading?: NoteAnchor;
   /** The Hub supplied a canonical note path, not an Obsidian-style link. */
   exactNote?: boolean;
 }
@@ -238,7 +238,7 @@ interface AppState {
    * cannot be read (e.g. 404).
    */
   openFile: (path: string, opts?: OpenFileOptions) => Promise<boolean>;
-  headingJump: { path: string; generation: number; target: HeadingTarget } | null;
+  headingJump: { path: string; generation: number; target: NoteAnchor } | null;
   openWikilink: (target: string, sourcePath?: string | null) => Promise<void>;
   /**
    * Close a tab. Closing the active tab saves first (resolves false and keeps the tab
@@ -252,6 +252,8 @@ interface AppState {
    * them. Resolves false when unsaved edits cannot be saved (the caller must not move).
    */
   prepareMove: (paths: string[]) => Promise<boolean>;
+  /** The single UI entry point for moving or renaming a path (including directories). */
+  renamePath: (from: string, to: string) => Promise<boolean>;
   /** Save unsaved edits now. Resolves true when nothing unsaved is left. */
   flush: () => Promise<boolean>;
   setContent: (c: string) => void;
@@ -352,9 +354,12 @@ function pushHistory(s: { history: string[]; histIndex: number }, path: string):
  */
 let navSeq = 0;
 export const noteGeneration = () => navSeq;
+let splitSeq = 0;
 let wikiSeq = 0;
-function missingHeading(target: HeadingTarget) {
-  useStore.getState().notify(t('Heading not found: {heading}', { heading: target.text || '#' }));
+export function missingAnchor(target: NoteAnchor) {
+  useStore.getState().notify(target.kind === 'block'
+    ? t('Block not found: {block}', { block: '^' + target.text })
+    : t('Heading not found: {heading}', { heading: target.text || '#' }));
 }
 /** Saves run one at a time: two PUTs from the same base version would conflict with each other. */
 let saveChain: Promise<unknown> = Promise.resolve();
@@ -378,6 +383,7 @@ async function readView(path: string, exactNote = false): Promise<LoadedView> {
   }
   if (!TEXT_RE.test(path)) return { content: '', contentVersion: null };
   const r = await api.read(path);
+  if (path === changingEditorType) throw new Error(t('Finish the current move first.'));
   // Older servers can return another file with the same basename. Never install
   // that text or its version under the requested path, even for a moment.
   if (exactNote && (!r || typeof r !== 'object' || r.path !== path)) {
@@ -445,6 +451,134 @@ async function showLastTab(seq: number): Promise<void> {
   }
 }
 
+const inTree = (path: string, root: string) => path === root || path.startsWith(root + '/');
+let renaming = false;
+let heldPaths: string[] = [];
+let changingEditorType: string | null = null;
+
+/** Keep source edits editable and journaled during the preview/PATCH, but never PUT
+ * them to a path which the server may already have moved. Only one move dialog
+ * owns this transaction; writes to unrelated notes continue normally. */
+async function renamePath(from: string, to: string): Promise<boolean> {
+  const get = useStore.getState;
+  if (renaming) throw new Error(t('Finish the current move first.'));
+  renaming = true;
+  let moved = false;
+  try {
+    const offered = get().draftOffer;
+    if (offered && (inTree(offered.path, from) || inTree(offered.path, to))) {
+      throw new Error(t('Resolve the local draft in {path} before moving.', { path: offered.path }));
+    }
+    if (!(await get().prepareMove([from]))) return false;
+    // An unresolved recovery draft (including one in a closed tab) must not be
+    // orphaned by a directory move, or overwritten at its destination.
+    const draft = listDrafts().find(d => inTree(d.path, from) || inTree(d.path, to));
+    if (draft) throw new Error(t('Resolve the local draft in {path} before moving.', { path: draft.path }));
+    const initial = get();
+    if (initial.activePath && inTree(initial.activePath, from) && initial.dirty) {
+      notifyKept(); return false;
+    }
+    // After a text -> attachment extension change there is no destination editor
+    // in which to retain late typing. Require closing just that source first.
+    if (TEXT_RE.test(from) && !TEXT_RE.test(to) && findNode(initial.tree, from)?.type !== 'folder') {
+      if (initial.activePath === from) throw new Error(t('Close this note before changing it to a non-text file.'));
+      changingEditorType = from;
+    }
+    heldPaths = [from, to];
+    const result = await api.rename(from, to);
+    moved = true;
+    const updated = new Set(result.links?.updated ?? []);
+    // Let any already-sent referring-note PUT settle before taking the snapshot.
+    // A later autosave cannot change a visible version during its reconciliation.
+    heldPaths.push(...updated);
+    await saveChain;
+    const remap = (p: string) => inTree(p, from) ? to + p.slice(from.length) : p;
+    const before = get();
+    const main = before.activePath, side = before.splitPath;
+    const nextMain = main && remap(main), nextSide = side && remap(side);
+    const refreshMain = !!(nextMain && (nextMain !== main || updated.has(nextMain)));
+    const refreshSide = !!(nextSide && (nextSide !== side || updated.has(nextSide)));
+    const mainIsText = !!nextMain && TEXT_RE.test(nextMain) && findNode(before.tree, main!)?.type !== 'folder';
+    if (refreshMain) ++navSeq;
+    if (refreshSide) ++splitSeq;
+    // Move the editor itself, not just the file. No closeTab(gone), draft
+    // deletion or late openFile that can steal focus from a different note.
+    useStore.setState(s => ({
+      tabs: s.tabs.map(tab => {
+        const path = remap(tab.path);
+        return path === tab.path ? tab : { path, title: path.split('/').pop()! };
+      }),
+      history: s.history.map(remap), recent: s.recent.map(remap),
+      bookmarks: s.bookmarks.map(remap), expanded: s.expanded.map(remap),
+      ...(nextMain !== main && { activePath: nextMain, contentPath: s.contentPath && remap(s.contentPath) }),
+      ...(refreshMain && { noteLoading: false, headingJump: null }),
+      // The original file's stat version is not a safe base at its new path,
+      // even if a later failed navigation supersedes the verification read.
+      ...(nextMain !== main && mainIsText && { saveBlocked: 'conflict' as const }),
+      ...(nextSide !== side && { splitPath: nextSide }),
+    }));
+    if (main && nextMain && main !== nextMain) {
+      journalDraft(); // persist the live draft at its new name before removing the old journal
+      if (!get().dirty || readDraft(nextMain)?.content === get().content) clearDraft(main);
+    }
+
+    // Nothing caches inactive tab bodies. Re-read only visible affected text,
+    // once if both panes show the same file. Never install a late response into
+    // a different pane or overwrite typing that arrived during this exact GET.
+    const reads = new Map<string, Promise<LoadedView>>();
+    const read = (path: string) => {
+      if (!reads.has(path)) reads.set(path, readView(path, true));
+      return reads.get(path)!;
+    };
+    const generation = navSeq, sideGeneration = splitSeq;
+    await Promise.all([
+      refreshMain && nextMain && mainIsText
+        ? (async () => {
+          let latest: LoadedView | null = null;
+          try { latest = await read(nextMain); } catch { /* fail closed with the editor intact */ }
+          const s = get();
+          if (generation !== navSeq || s.activePath !== nextMain || s.contentPath !== nextMain) return;
+          if (!latest || !latest.contentVersion) {
+            useStore.setState({ saveBlocked: 'conflict' });
+            s.notify(t('Moved; could not verify the saved note. Reopen it before editing.'), 6000);
+          } else if (!s.dirty) {
+            useStore.setState(viewOf(nextMain, latest));
+          } else if (main !== nextMain && initial.activePath === main && initial.contentPath === main &&
+                     !initial.dirty && initial.content === latest.content) {
+            // Same saved body at the new name: carry typing forward on its actual version.
+            useStore.setState({ contentVersion: latest.contentVersion, saveBlocked: null });
+          } else {
+            // An updated backlink, self-link or other writer changed the underlying
+            // body. Leave the draft on its old base and use the existing conflict UI.
+            useStore.setState({ saveBlocked: 'conflict' });
+          }
+          journalDraft();
+        })() : undefined,
+      refreshSide && nextSide
+        ? (async () => {
+          try {
+            const latest = await read(nextSide);
+            if (sideGeneration === splitSeq && get().splitPath === nextSide) useStore.setState({ splitContent: latest.content });
+          } catch {
+            if (sideGeneration === splitSeq && get().splitPath === nextSide) {
+              get().closeSplit();
+              get().notify(t('Moved; the side preview could not be refreshed.'), 6000);
+            }
+          }
+        })() : undefined,
+    ]);
+    return true;
+  } finally {
+    heldPaths = [];
+    changingEditorType = null;
+    renaming = false;
+    const s = get(), path = s.activePath;
+    // A debounce may already have fired while the path was held. Resume only
+    // on a verified version, or keep the draft and let the user resolve it.
+    if (path && inTree(path, moved ? to : from) && s.dirty && !s.saveBlocked && s.contentVersion) await s.save();
+  }
+}
+
 function notifyKept(): void {
   useStore
     .getState()
@@ -453,7 +587,8 @@ function notifyKept(): void {
 
 async function saveNow(): Promise<void> {
   const { activePath, contentPath, content, contentVersion, dirty } = useStore.getState();
-  if (!activePath || !dirty || contentPath !== activePath || !TEXT_RE.test(activePath)) return;
+  if (!activePath || !dirty || contentPath !== activePath || !TEXT_RE.test(activePath) ||
+      heldPaths.some(root => inTree(activePath, root)) || useStore.getState().saveBlocked === 'conflict') return;
   try {
     const saved = await api.write(activePath, content, contentVersion ?? undefined);
     useStore.setState((state) => {
@@ -706,14 +841,16 @@ export const useStore = create<AppState>()(
       splitDirection: 'right',
       openToSide: async (path, direction) => {
         if (!TEXT_RE.test(path)) return;
+        const seq = ++splitSeq;
         const r = await api.read(path);
+        if (seq !== splitSeq) return;
         set((s) => ({
           splitPath: path,
           splitContent: typeof r === 'string' ? r : r.content,
           splitDirection: direction ?? s.splitDirection,
         }));
       },
-      closeSplit: () => set({ splitPath: null, splitContent: '' }),
+      closeSplit: () => { ++splitSeq; set({ splitPath: null, splitContent: '' }); },
 
       recent: [],
       removeRecent: (path) => set((s) => ({ recent: s.recent.filter((p) => p !== path) })),
@@ -834,14 +971,14 @@ export const useStore = create<AppState>()(
       headingJump: null,
       openFile: async (path, opts = {}) => {
         const heading = opts.heading;
-        if (heading && !/\.(md|markdown)$/i.test(path)) { missingHeading(heading); return false; }
+        if (heading && !/\.(md|markdown)$/i.test(path)) { missingAnchor(heading); return false; }
         if (path === GRAPH_PATH && !opts.exactNote) return get().openGraph();
         const current = get();
         if (heading && !opts.exactNote && current.activePath === path && current.contentPath === path) {
           // The current editor is authoritative, including unsaved headings.
           ++wikiSeq; // a pending slower wikilink must not steal this outline click
-          if (!findHeading(current.content, heading)) {
-            set({ headingJump: null }); missingHeading(heading); return false;
+          if (!findAnchor(current.content, heading)) {
+            set({ headingJump: null }); missingAnchor(heading); return false;
           }
           const generation = current.noteLoading ? ++navSeq : navSeq;
           set({ headingJump: { path, generation, target: heading }, noteLoading: false });
@@ -854,8 +991,8 @@ export const useStore = create<AppState>()(
           // active note's draft or create a tab. Reuse this exact read on success.
           const exact = opts.exactNote || heading ? await readView(path, true) : null;
           if (seq !== navSeq) return false;
-          if (heading && (!exact || !findHeading(exact.content, heading))) {
-            missingHeading(heading);
+          if (heading && (!exact || !findAnchor(exact.content, heading))) {
+            missingAnchor(heading);
             return false; // keep the original draft, tab, history and mobile drawer
           }
           const before = get();
@@ -887,18 +1024,18 @@ export const useStore = create<AppState>()(
       },
 
       openWikilink: async (raw, sourcePath = get().activePath) => {
-        const { note, heading } = wikiTarget(raw);
+        const { note, anchor } = wikiTarget(raw);
         const intent = ++wikiSeq;
         const origin = navSeq;
         try {
           const path = note ? (await api.resolve(note)).path : sourcePath;
           if (intent !== wikiSeq || origin !== navSeq) return;
-          if (heading) {
+          if (anchor) {
             if (!path || !/\.(md|markdown)$/i.test(path)) {
-              get().notify(t('Note not found for heading: {target}', { target: raw }));
+              get().notify(t('Note not found for link: {target}', { target: raw }));
               return;
             }
-            await get().openFile(path, { heading });
+            await get().openFile(path, { heading: anchor });
           } else if (path) {
             await get().openFile(path);
           } else if (note) {
@@ -939,6 +1076,7 @@ export const useStore = create<AppState>()(
         return true;
       },
 
+      renamePath,
       prepareMove: async (paths) => {
         const s = get();
         const active = s.activePath;
@@ -1053,11 +1191,12 @@ export const useStore = create<AppState>()(
           }
         }
         if (splitPath && TEXT_RE.test(splitPath)) {
+          const seq = ++splitSeq;
           try {
             const r = await api.read(splitPath);
-            set({ splitContent: typeof r === 'string' ? r : r.content });
+            if (seq === splitSeq && get().splitPath === splitPath) set({ splitContent: typeof r === 'string' ? r : r.content });
           } catch {
-            set({ splitPath: null, splitContent: '' });
+            if (seq === splitSeq && get().splitPath === splitPath) get().closeSplit();
           }
         }
       },

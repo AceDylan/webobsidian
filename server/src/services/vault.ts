@@ -46,9 +46,26 @@ const TEXT_EXTS = new Set([
 
 const IGNORED = new Set(['.git', 'node_modules']);
 
+function unavailableVault(root: string): Error {
+  return Object.assign(new Error(`Vault directory unavailable: ${root}. Check the path or restore the mount; no replacement was created.`),
+    { status: 409, code: 'VAULT_UNAVAILABLE' });
+}
+
+/** The target directory is provisioned by the operator (or the desktop picker).
+ * Never create it on behalf of a request: a missing path may be a lost mount. */
 export async function getVaultRoot(): Promise<string> {
-  const s = await getSettings();
-  return path.resolve(s.vault.path);
+  const configured = (await getSettings()).vault.path;
+  if (!configured.trim()) throw unavailableVault('(not configured)');
+  const root = path.resolve(configured);
+  let stat;
+  try {
+    stat = await fs.stat(root);
+  } catch (err: any) {
+    if (err?.code === 'ENOENT' || err?.code === 'ENOTDIR') throw unavailableVault(root);
+    throw err;
+  }
+  if (!stat.isDirectory()) throw unavailableVault(root);
+  return root;
 }
 
 /** Resolve a vault-relative path to an absolute one, refusing traversal. */
@@ -96,11 +113,6 @@ export function toRel(root: string, abs: string): string {
   return path.relative(root, abs).split(path.sep).join('/');
 }
 
-export async function ensureVault(): Promise<void> {
-  const root = await getVaultRoot();
-  await ensureDirectoryTree(root, root);
-}
-
 interface OwnershipPolicy {
   uid: number;
   gid: number;
@@ -114,14 +126,6 @@ function metadataFromStat(stat: import('node:fs').BigIntStats): OwnershipPolicy 
     uid: Number(stat.uid),
     gid: Number(stat.gid),
     mode: Number(stat.mode & 0o7777n),
-  };
-}
-
-function defaultDirectoryPolicy(): OwnershipPolicy {
-  return {
-    uid: typeof process.getuid === 'function' ? process.getuid() : 0,
-    gid: typeof process.getgid === 'function' ? process.getgid() : 0,
-    mode: 0o755,
   };
 }
 
@@ -150,8 +154,8 @@ async function applyMetadata(target: string, policy: OwnershipPolicy, mode: numb
  * Create each missing directory separately and inherit uid/gid/mode from the
  * nearest directory that already exists inside the vault.
  */
-async function ensureDirectoryTree(absDir: string, rootOverride?: string): Promise<OwnershipPolicy> {
-  const root = path.resolve(rootOverride ?? (await getVaultRoot()));
+export async function ensureDirectoryTree(absDir: string): Promise<OwnershipPolicy> {
+  const root = await getVaultRoot();
   const target = path.resolve(absDir);
   if (target !== root && !target.startsWith(root + path.sep)) {
     throw Object.assign(new Error('Path escapes vault'), { status: 400 });
@@ -168,11 +172,8 @@ async function ensureDirectoryTree(absDir: string, rootOverride?: string): Promi
       break;
     } catch (error: any) {
       if (error?.code !== 'ENOENT') throw error;
+      if (probe === root) throw unavailableVault(root);
       missing.unshift(probe);
-      if (probe === root) {
-        policy = defaultDirectoryPolicy();
-        break;
-      }
       probe = path.dirname(probe);
     }
   }
@@ -243,7 +244,6 @@ async function withTextWriteLock<T>(abs: string, action: () => Promise<T>): Prom
 /** Build the full tree (folders + files), skipping ignored dirs. */
 export async function listTree(): Promise<TreeNode> {
   const root = await getVaultRoot();
-  await fs.mkdir(root, { recursive: true });
 
   async function walk(absDir: string): Promise<TreeNode[]> {
     const entries = await fs.readdir(absDir, { withFileTypes: true });
@@ -475,7 +475,8 @@ export async function exists(rel: string): Promise<boolean> {
   try {
     await fs.access(await resolveInVault(rel));
     return true;
-  } catch {
+  } catch (err: any) {
+    if (err?.code === 'VAULT_UNAVAILABLE') throw err;
     return false;
   }
 }
@@ -560,7 +561,7 @@ export async function trash(rel: string): Promise<string> {
   const absFrom = await resolveInVault(rel);
   const trashRoot = path.join(root, s.vault.trash);
   const dest = path.join(trashRoot, rel);
-  await fs.mkdir(path.dirname(dest), { recursive: true });
+  await ensureDirectoryTree(path.dirname(dest));
   // avoid collision
   let finalDest = dest;
   if (await pathExists(finalDest)) {
@@ -669,7 +670,7 @@ export async function restoreFromTrash(trashRel: string): Promise<string> {
     destRel = `${destRel.slice(0, destRel.length - ext.length)}.restored-${Date.now()}${ext}`;
     absTo = await resolveInVault(destRel);
   }
-  await fs.mkdir(path.dirname(absTo), { recursive: true });
+  await ensureDirectoryTree(path.dirname(absTo));
   await fs.rename(absFrom, absTo);
   await pruneEmptyDirs(path.dirname(absFrom), trashRoot);
   return destRel;

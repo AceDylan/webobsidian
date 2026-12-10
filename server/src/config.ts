@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /** Runtime configuration derived from environment variables. */
 export interface RuntimeConfig {
@@ -71,7 +72,7 @@ export const config: RuntimeConfig = {
   port: Number(process.env.PORT ?? 8787),
   host: process.env.HOST ?? '0.0.0.0',
   dataDir: path.resolve(process.env.DATA_DIR ?? './data'),
-  defaultVaultPath: path.resolve(process.env.VAULT_PATH ?? './sample-vault'),
+  defaultVaultPath: path.resolve(process.env.VAULT_PATH ?? fileURLToPath(new URL('../../sample-vault/', import.meta.url))),
   allowedRoots: resolveRoots(),
   initialPassword: process.env.WEBOBSIDIAN_PASSWORD || undefined,
   trustedProxySecret: process.env.WEBOBSIDIAN_TRUSTED_PROXY_SECRET || undefined,

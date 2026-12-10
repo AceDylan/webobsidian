@@ -33,7 +33,11 @@ services:
     volumes:
       # Your vault on the host (VAULT_HOST_PATH in .env) → /vault in the container.
       # Defaults to the bundled sample vault so `docker compose up` works immediately.
-      - ${VAULT_HOST_PATH:-./sample-vault}:/vault
+      - type: bind
+        source: ${VAULT_HOST_PATH:-./sample-vault}
+        target: /vault
+        bind:
+          create_host_path: false
       # Persisted settings.json + search index
       - webobsidian-data:/data
     healthcheck:

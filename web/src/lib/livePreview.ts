@@ -1,3 +1,4 @@
+import { followRenderedWikilink } from './renderedWikilink';
 import {
   Decoration,
   DecorationSet,
@@ -23,8 +24,8 @@ import { t } from './i18n';
  * markup across the line. (PRD FR-2)
  */
 
-let openLink: (target: string, sourcePath?: string) => void = () => {};
-export function setLivePreviewLinkHandler(fn: (target: string, sourcePath?: string) => void) {
+let openLink: (target: string, sourcePath?: string | null) => void = () => {};
+export function setLivePreviewLinkHandler(fn: (target: string, sourcePath?: string | null) => void) {
   openLink = fn;
 }
 
@@ -500,8 +501,7 @@ class NoteEmbedWidget extends WidgetType {
         const a = (e.target as HTMLElement).closest('[data-wikilink]') as HTMLElement | null;
         if (!a) return;
         e.preventDefault();
-        const t = a.getAttribute('data-wikilink');
-        if (t) openLink(t, res.path);
+        followRenderedWikilink(a, res.path, openLink);
       });
     });
     return box;

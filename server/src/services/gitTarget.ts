@@ -24,7 +24,7 @@ function staleTarget(): GitTargetError {
 
 export async function openTarget(settings: Settings): Promise<GitTarget> {
   const root = path.resolve(settings.vault.path);
-  if (!(await fs.stat(root).catch(() => null))?.isDirectory()) {
+  if (!settings.vault.path.trim() || !(await fs.stat(root).catch(() => null))?.isDirectory()) {
     throw new GitTargetError('Vault directory not found. Check the vault path or mount.', '找不到知识库目录，请检查知识库路径或挂载点。');
   }
   return {

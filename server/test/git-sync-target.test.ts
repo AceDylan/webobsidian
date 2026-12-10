@@ -222,3 +222,104 @@ for (const generated of [false, true]) {
     }
   });
 }
+
+test('an in-flight vault copy stays out of status, commit, sync and the remote until published', async t => {
+  const { vault, remote } = await seed();
+  const { copy } = await import('../src/services/vault.js');
+  const source = path.join(vault, 'source');
+  await fs.mkdir(source);
+  await fs.mkdir(path.join(vault, 'archive'));
+  await fs.writeFile(path.join(source, 'weekend.md'), 'complete note');
+  // Similar names are NOT staging work: normal notes must still sync.
+  await fs.mkdir(path.join(vault, '.wo-copy-manual'));
+  await fs.writeFile(path.join(vault, '.wo-copy-manual', 'original.md'), 'user data');
+  assert.equal((await api('sync')).body.ok, true);
+  const before = await git(remote, 'rev-parse', 'main');
+  const realCopy = fs.cp.bind(fs);
+  let inStaging!: () => void, finish!: () => void;
+  const started = new Promise<void>(resolve => { inStaging = resolve; });
+  const paused = new Promise<void>(resolve => { finish = resolve; });
+  t.mock.method(fs, 'cp', async (...args: Parameters<typeof fs.cp>) => {
+    await realCopy(...args);
+    inStaging(); await paused;
+  });
+  const copying = copy('source', 'archive/source copy');
+  try {
+    await Promise.race([started, copying.then(() => assert.fail('copy never paused'))]);
+    const status = await api('status');
+    assert.equal(status.body.clean, true, JSON.stringify(status));
+    const commit = await api('commit');
+    assert.equal(commit.status, 200, JSON.stringify(commit));
+    assert.match(commit.body.message, /Nothing to commit/);
+    assert.equal((await api('sync')).body.ok, true);
+    assert.equal(await git(remote, 'rev-parse', 'main'), before);
+    // There is ordinary, unrelated work to commit in the same window.
+    await fs.writeFile(path.join(vault, 'unrelated.md'), 'save me');
+    const changed = await api('sync');
+    assert.equal(changed.body.ok, true, JSON.stringify(changed));
+    assert.equal(await git(remote, 'show', 'main:unrelated.md'), 'save me');
+    assert.equal(await git(remote, 'show', 'main:.wo-copy-manual/original.md'), 'user data');
+    assert.doesNotMatch(await git(remote, 'ls-tree', '-r', '--name-only', 'main'), /\.wo-copy-.{6}\/item/);
+  } finally {
+    finish(); await copying;
+  }
+  assert.equal((await api('sync')).body.ok, true);
+  assert.equal(await git(remote, 'show', 'main:archive/source copy/weekend.md'), 'complete note');
+  assert.doesNotMatch(await git(remote, 'log', '--name-only', '--format=', 'main'), /\.wo-copy-.{6}\/item/);
+});
+
+test('a pre-staged temporary copy is reported instead of committing it or modifying the index', async () => {
+  const { vault, remote } = await seed();
+  const temp = path.join(vault, '.wo-copy-Ab1234');
+  await fs.mkdir(temp);
+  await fs.writeFile(path.join(temp, 'item'), 'review first');
+  await git(vault, 'add', '.wo-copy-Ab1234/item');
+  await fs.writeFile(path.join(vault, 'not-yet-staged.md'), 'later');
+  const before = await git(vault, 'write-tree'), remoteBefore = await git(remote, 'rev-parse', 'main');
+  assert.equal((await api('status')).body.staged, 1);
+  for (const action of ['commit', 'sync']) {
+    const result = await api(action);
+    assert.equal(result.status, 409, JSON.stringify(result));
+    assert.match(result.body.error, /staged or tracked changes/);
+    assert.equal(await git(vault, 'write-tree'), before);
+    assert.equal(await git(remote, 'rev-parse', 'main'), remoteBefore);
+    assert.equal(await fs.readFile(path.join(temp, 'item'), 'utf8'), 'review first');
+  }
+
+  // An earlier version (or an explicit human commit) may already have placed the
+  // reserved shape in HEAD. Surface its changes instead of deleting or hiding them.
+  await git(vault, 'commit', '-m', 'manual review');
+  await fs.writeFile(path.join(temp, 'item'), 'changed by user');
+  const status = await api('status');
+  assert.equal(status.body.modified, 1);
+  assert.equal((await api('sync')).status, 409);
+  assert.equal(await fs.readFile(path.join(temp, 'item'), 'utf8'), 'changed by user');
+  assert.equal(await git(vault, 'show', 'HEAD:.wo-copy-Ab1234/item'), 'review first');
+  assert.equal(await git(remote, 'rev-parse', 'main'), remoteBefore);
+});
+
+test('unfinished resolved merge uses the app author even without local/global identity', async () => {
+  const { vault, remote } = await seed();
+  await git(vault, 'switch', '-c', 'peer');
+  await fs.writeFile(path.join(vault, 'note.md'), 'peer edit\n');
+  await git(vault, 'commit', '-am', 'peer');
+  await git(vault, 'switch', 'main');
+  await fs.writeFile(path.join(vault, 'note.md'), 'local edit\n');
+  await git(vault, 'commit', '-am', 'local');
+  await assert.rejects(git(vault, 'merge', '--no-ff', 'peer'));
+  await fs.writeFile(path.join(vault, 'note.md'), 'user resolved both\n');
+  await git(vault, 'add', 'note.md');
+  const mergeParent = await git(vault, 'rev-parse', 'MERGE_HEAD');
+  await git(vault, 'config', '--unset-all', 'user.name');
+  await git(vault, 'config', '--unset-all', 'user.email');
+  await git(vault, 'config', 'user.useConfigOnly', 'true');
+  await updateSettings(s => {
+    s.git.authorName = 'Vault Author'; s.git.authorEmail = 'vault-author@example.test';
+  });
+  const r = await api('sync');
+  assert.equal(r.body.ok, true, JSON.stringify(r));
+  await assert.rejects(git(vault, 'rev-parse', '--verify', 'MERGE_HEAD'));
+  assert.equal(await git(remote, 'rev-parse', 'main^2'), mergeParent);
+  assert.equal(await git(remote, 'show', 'main:note.md'), 'user resolved both');
+  assert.equal(await git(remote, 'show', '-s', '--format=%an <%ae>', 'main'), 'Vault Author <vault-author@example.test>');
+});

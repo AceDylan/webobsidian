@@ -1,6 +1,7 @@
 // The store side of the Hub note protocol (hubNote.ts): open a note for the Hub,
 // flush unsaved edits on request, and report the draft state.
 import { useStore, GRAPH_PATH } from './store';
+import { openNoteErrorReason } from './hubNote';
 import type { DraftStatus, HubNoteBridge, OpenNoteResult } from './hubNote';
 
 /** Open `path` for the Hub; ok only when the editor really shows it now. */
@@ -9,8 +10,7 @@ export async function openNoteForHub(path: string): Promise<OpenNoteResult> {
   try {
     opened = await useStore.getState().openFile(path, { exactNote: true });
   } catch (err) {
-    const status = (err as { status?: number } | null)?.status;
-    return { ok: false, reason: status === 404 ? 'not-found' : status === 400 ? 'invalid' : 'error' };
+    return { ok: false, reason: openNoteErrorReason(err) };
   }
   const s = useStore.getState();
   if (opened && s.activePath === path && s.contentPath === path) return { ok: true };

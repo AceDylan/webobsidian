@@ -18,7 +18,7 @@ function reindex(rel?: string) {
   void buildLinkGraph().catch(() => {});
 }
 
-agentRouter.get('/health', (_req, res) => res.json({ ok: true, service: 'webobsidian-agent-api', version: 'v1' }));
+agentRouter.get('/health', (_req, res) => res.json({ ok: true, service: 'webobsidian-agent-api', version: 'v1', capabilities: { conditionalNoteWrites: true } }));
 
 // List notes
 agentRouter.get(

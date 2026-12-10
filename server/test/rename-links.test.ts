@@ -97,3 +97,52 @@ test('a conditional-write conflict AFTER the reviewed move stays visible and doe
   assert.equal(res.status, 200);
   assert.equal(await read('manual.md'), '[[Later]]');
 });
+
+test('rename preview and confirm only change rendered links, never inline/display formula text', async () => {
+  const from = 'MathSource.md', to = 'MathMoved.md', ref = 'math-ref.md';
+  await put(from, 'standalone note');
+  // Prefix genuine links with → so the expected change is independent of the
+  // production matcher. Compare with the actual reading renderer as well.
+  const text = [
+    '📝 →[[MathSource]] $[[MathSource]]$ →[[MathSource#heading|outside]]',
+    '$$[[MathSource]]$$ and $x+[[MathSource]]$',
+    '$$', String.raw`a = [[MathSource]] + \$ + 1`, '$$', '→[[MathSource|after display]]',
+    String.raw`$x\$[[MathSource]]$; literal \$→[[MathSource]]; price $5 →[[MathSource]]`,
+    'code `$$` →[[MathSource]]', '%% $$ %% →[[MathSource]]',
+    // A display delimiter inside opaque code/comment must not affect this one.
+    '$$ f( [[MathSource]] ) $$ →[[MathSource]]',
+    '$x`$`[[MathSource]]$; $[[MathSource]]%% comment %%$',
+    'not a formula: $ →[[MathSource]] $',
+    '→[[MathSource]] $unfinished →[[MathSource|no close]]',
+  ].join('\r\n');
+  await put(ref, text);
+  const { renderMarkdown } = await import('../../web/src/lib/markdown.js');
+  const rendered = await renderMarkdown(text, { rawUrl: p => p });
+  const count = (text.match(/→\[\[/g) ?? []).length;
+  assert.equal((rendered.match(/data-wikilink="MathSource(?:#heading)?"/g) ?? []).length, count);
+  const body = { from, to };
+  const preview = await request('rename-links/preview', body);
+  assert.equal(preview.status, 200);
+  const { preview: plan } = await preview.json();
+  assert.deepEqual(plan.notes, [{ path: ref, count }]);
+  assert.deepEqual(plan.skipped, []);
+  assert.equal(await read(ref), text);
+  const result = await request('rename', { ...body, renameLinksId: plan.id, updateLinks: true });
+  assert.equal(result.status, 200);
+  assert.deepEqual((await result.json()).links.updated, [ref]);
+  assert.equal(await read(ref), text.replaceAll('→[[MathSource', '→[[MathMoved'));
+});
+
+test('formula-only references are not reported as ambiguous and delimiters in fenced examples/comments do not leak', async () => {
+  const from = 'formula/Matrix.md', to = 'formula/Array.md', ref = 'formula-block.md';
+  await put(from, 'one'); await put('elsewhere/Matrix.md', 'two');
+  const literal = ['%%', 'comment $$ [[Matrix]]', '%%', '~~~text', '$$ [[formula/Matrix]]', '~~~',
+    '$$', '[[Matrix]] + [[formula/Matrix|not a link]]', '$$'].join('\n');
+  const doc = literal + '\n[[formula/Matrix|real link]]\n';
+  await put(ref, doc);
+  const { preview } = await (await request('rename-links/preview', { from, to })).json();
+  assert.deepEqual(preview.notes, [{ path: ref, count: 1 }]);
+  assert.deepEqual(preview.skipped, []);
+  assert.equal((await request('rename', { from, to, renameLinksId: preview.id, updateLinks: true })).status, 200);
+  assert.equal(await read(ref), literal + '\n[[formula/Array|real link]]\n');
+});

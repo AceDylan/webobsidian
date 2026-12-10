@@ -5,6 +5,7 @@ import { languages } from '@codemirror/language-data';
 import { useStore } from '../lib/store';
 import { paneSelection, selectionSearchItems } from '../lib/selectionSearch';
 import { renderMarkdown } from '../lib/markdown';
+import { followRenderedWikilink } from '../lib/renderedWikilink';
 import { calloutIconSvg } from '../lib/callouts';
 import { openLightbox } from '../lib/imageLightbox';
 import { api } from '../lib/api';
@@ -94,6 +95,7 @@ export default function Preview({ source, sourcePath }: { source?: string; sourc
   const storeContent = useStore((s) => s.content);
   const content = source ?? storeContent;
   const activePath = useStore((s) => s.activePath);
+  const origin = source !== undefined ? (sourcePath ?? null) : activePath;
   const openWikilink = useStore((s) => s.openWikilink);
   const openContextMenu = useStore((s) => s.openContextMenu);
   const [html, setHtml] = useState('');
@@ -101,6 +103,7 @@ export default function Preview({ source, sourcePath }: { source?: string; sourc
   useEffect(() => {
     let cancelled = false;
     renderMarkdown(content, {
+      sourcePath: origin,
       rawUrl: (p) => api.rawUrl(p),
       resolveEmbed: async (target) => {
         try {
@@ -118,7 +121,7 @@ export default function Preview({ source, sourcePath }: { source?: string; sourc
     return () => {
       cancelled = true;
     };
-  }, [content]);
+  }, [content, origin]);
 
   // Post-render pass — same renderers as Live Preview so both modes match:
   // KaTeX for [data-tex] spans, mermaid for ```mermaid fences, callout icons.
@@ -198,8 +201,7 @@ export default function Preview({ source, sourcePath }: { source?: string; sourc
     const target = (e.target as HTMLElement).closest('[data-wikilink]') as HTMLElement | null;
     if (target) {
       e.preventDefault();
-      const link = target.getAttribute('data-wikilink');
-      if (link) openWikilink(link, source !== undefined ? (sourcePath ?? null) : activePath);
+      followRenderedWikilink(target, origin, openWikilink);
       return;
     }
     // An external link opens in a new tab, as in the editor: followed in place it would

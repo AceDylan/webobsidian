@@ -26,7 +26,6 @@ export interface GitStatus {
 
 async function git(): Promise<SimpleGit> {
   const root = await getVaultRoot();
-  await fs.mkdir(root, { recursive: true });
   // `timeout.block`: abort a command that produces no output for this long, so a
   // dead network push/pull can't hang forever and wedge the serial queue below.
   return simpleGit({ baseDir: root, trimmed: true, timeout: { block: 120_000 } });
@@ -104,6 +103,25 @@ export const init = (): Promise<void> => withTarget(initImpl, true);
 export const clone = (): Promise<void> => withTarget(cloneImpl, true);
 export const sync = (message?: string): Promise<{ ok: boolean; log: string[] }> =>
   withTarget((ctx) => syncImpl(ctx, message), true);
+
+// vault.copy() constructs a complete file or directory under mkdtemp('.wo-copy-')/item
+// before publishing it by rename. Restrict the pathspec to that generated layout:
+// other hidden files and user directories with a similar prefix are normal vault data.
+const copyItems = ['**/.wo-copy-??????/item', '**/.wo-copy-??????/item/**'];
+const vaultPaths = ['--', '.', ...copyItems.map(p => `:(exclude,glob)${p}`)];
+async function hasTrackedCopyChanges(g: SimpleGit): Promise<boolean> {
+  const st = await g.status(['--untracked-files=no', '--', ...copyItems.map(p => `:(glob)${p}`)]);
+  return !st.isClean();
+}
+async function guardCopyIndex(g: SimpleGit): Promise<void> {
+  // Git commit includes entries that were already staged even if git add excludes
+  // them. Older versions could also have tracked an unfinished copy. Don't silently
+  // reset, untrack, delete or mask changes to those entries: leave them for review.
+  if (await hasTrackedCopyChanges(g)) throw new GitTargetError(
+    'A temporary copy path has staged or tracked changes. Review it in Git before syncing.',
+    '临时复制路径已有暂存或跟踪的改动，请先在 Git 中检查后再同步。',
+  );
+}
 
 /** Compose an authenticated remote URL from settings (PAT embedded). */
 function authedRemote(s: Settings): string {
@@ -229,7 +247,8 @@ async function statusImpl(): Promise<GitStatus> {
       clean: true,
     };
   }
-  const st = await g.status();
+  // Keep legacy tracked or explicitly staged reserved entries visible for review.
+  const st = await g.status(await hasTrackedCopyChanges(g) ? [] : vaultPaths);
   const ref = await g.raw(['symbolic-ref', '--quiet', 'HEAD']).catch(() => '');
   const checkedOutBranch = ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : null;
   return {
@@ -357,16 +376,14 @@ async function pullImpl(ctx: GitTarget, allowFirstPush = false): Promise<string>
  * instead of a generic "WebObsidian auto-sync". Returns a one-line subject that
  * names the notes plus a body listing every changed path grouped by kind.
  */
-export function describeChanges(st: StatusResult): { subject: string; body: string } {
+export function describeChanges(st: Pick<StatusResult, 'files'>): { subject: string; body: string } {
   const added: string[] = [];
   const modified: string[] = [];
   const deleted: string[] = [];
   const renamed: string[] = [];
   for (const f of st.files) {
-    // `index` is the staged status; fall back to working-tree status. '?' = new
-    // untracked file (becomes 'A' after add, but be defensive), 'C' = copied.
-    const x = (f.index?.trim() || f.working_dir?.trim() || '').toUpperCase();
-    if (x === 'A' || x === '?' || x === 'C') added.push(f.path);
+    const x = f.index.trim().toUpperCase();
+    if (x === 'A' || x === 'C') added.push(f.path);
     else if (x === 'D') deleted.push(f.path);
     else if (x === 'R') renamed.push(f.path);
     else modified.push(f.path);
@@ -416,13 +433,17 @@ export function describeChanges(st: StatusResult): { subject: string; body: stri
 async function commitAllImpl(ctx: GitTarget, message?: string): Promise<string> {
   const { g } = ctx;
   await assertBranch(ctx);
+  await guardCopyIndex(g);
   await configureIdentity(ctx);
   await ensureLfsAttributes(ctx);
   await assertBranch(ctx);
-  await g.add('.');
-  const st = await g.status();
-  if (st.staged.length === 0 && st.isClean()) return 'Nothing to commit';
-  const { subject, body } = describeChanges(st);
+  await g.add(vaultPaths);
+  const st = await g.status(vaultPaths);
+  // A copy can finish *after* add. Report only what actually entered the index;
+  // the next pass can pick up the completed destination. st.staged misses renames.
+  const files = st.files.filter(f => f.index.trim() && f.index !== '?');
+  if (!files.length) return st.isClean() ? 'Nothing to commit' : 'New changes are pending the next commit';
+  const { subject, body } = describeChanges({ files });
   // A caller-supplied message (e.g. a manual commit with a typed message) wins
   // as the subject; otherwise auto-derive one naming the notes. The file list
   // always goes in the body so `git log` shows precisely what was synced.
@@ -505,8 +526,12 @@ async function recoverMerge(ctx: GitTarget): Promise<void> {
   const { g } = ctx;
   if (!(await inMerge(g))) return;
   await assertBranch(ctx);
+  await guardCopyIndex(g);
   if (await resolveNoiseConflicts(ctx)) {
     await assertBranch(ctx);
+    // A previous sync may have stopped after resolving the merge but before its
+    // commit. Recovery needs the app author even on a headless host with no global config.
+    await configureIdentity(ctx);
     await g.raw(['commit', '--no-edit']);
   } else {
     await assertBranch(ctx);
@@ -537,6 +562,7 @@ async function syncImpl(ctx: GitTarget, message?: string): Promise<{ ok: boolean
     }
     if (await resolveNoiseConflicts(ctx)) {
       await assertBranch(ctx);
+      await guardCopyIndex(g);
       await g.raw(['commit', '--no-edit']);
       if (await lfsAvailable(g)) await g.raw(['lfs', 'pull']).catch(() => {});
       log.push('Pulled (auto-resolved generated-file conflicts)');

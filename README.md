@@ -126,7 +126,12 @@ HTTP_PORT=8787
 ```
 
 Then `docker compose up -d --build`. Your vault can be a plain folder or a `git clone`
-(Git LFS is supported for attachments).
+(Git LFS is supported for attachments). For a **new** vault, create the folder yourself
+first (or use the bundled sample). For an **existing** vault on external storage, mount
+it before starting Compose. A missing folder now stops startup; do not create an empty
+replacement to clear the error. If the mount disappears while running, restore it and
+restart to rebuild the indexes. An existing empty mountpoint is indistinguishable from
+a legitimate empty vault: verify the mount on the host before starting the app.
 
 ### Behind a reverse proxy (TLS)
 
@@ -164,7 +169,7 @@ Production build (the server serves the built SPA):
 
 ```bash
 npm run build
-VAULT_PATH=./sample-vault npm start
+npm start            # uses the bundled sample vault unless configured otherwise
 # open http://localhost:8787
 ```
 

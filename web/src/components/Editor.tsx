@@ -94,7 +94,7 @@ export default function Editor() {
       const note = await resolveEmbed(target.split('#')[0].trim());
       if (!note) return null;
       const stripped = note.content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
-      const html = await renderMarkdown(stripped, { rawUrl: (p) => api.rawUrl(p), resolveEmbed });
+      const html = await renderMarkdown(stripped, { sourcePath: note.path, rawUrl: (p) => api.rawUrl(p), resolveEmbed });
       return { html, path: note.path };
     });
   }, [openContextMenu]);

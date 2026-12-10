@@ -165,11 +165,7 @@ export default function Workspace() {
           const to = prompt('Rename / move to (vault-relative path):', path);
           if (to && to !== path) {
             try {
-              if (!(await useStore.getState().prepareMove([path]))) return;
-              await api.rename(path, to);
-              await closeTab(path, { gone: true });
-              await loadTree();
-              await openFile(to);
+              if (await useStore.getState().renamePath(path, to)) await loadTree();
             } catch (error) { notify(error instanceof Error ? error.message : t('Rename failed')); }
           }
         },

@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { getVaultRoot } from './vault.js';
+import { getVaultRoot, ensureDirectoryTree } from './vault.js';
 
 /**
  * Obsidian stores per-vault property type assignments in `.obsidian/types.json`
@@ -33,7 +33,7 @@ export async function setPropertyType(key: string, type: string): Promise<Record
     /* no existing file */
   }
   data.types[key] = type;
-  await fs.mkdir(path.dirname(file), { recursive: true });
+  await ensureDirectoryTree(path.dirname(file));
   await fs.writeFile(file, JSON.stringify(data, null, 2));
   return data.types;
 }

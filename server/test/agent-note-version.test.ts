@@ -57,6 +57,12 @@ async function request(url: string, method: string, payload?: unknown) {
   return { status: response.status, body: await response.json() };
 }
 
+test('public health positively advertises create-only and versioned PUT semantics', async () => {
+  const response = await fetch(baseUrl + '/api/v1/health');
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).capabilities.conditionalNoteWrites, true);
+});
+
 test('agent and web editor share one editing base; after a conflict re-read and merge', async () => {
   const rel = 'shared.md';
   const note = '/api/v1/notes/' + rel;

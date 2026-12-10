@@ -4,7 +4,10 @@ import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { api } from '../src/lib/api';
 import { useStore, GRAPH_PATH } from '../src/lib/store';
-import { findHeading, outline } from '../src/lib/headings';
+import { findAnchor, findHeading, outline } from '../src/lib/headings';
+import { renderMarkdown } from '../src/lib/markdown';
+import { followRenderedWikilink } from '../src/lib/renderedWikilink';
+import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
 import { consumeHeadingJump } from '../src/lib/headingJump';
 import { captureUploadOrigin, insertPendingAttachment, uploadNoteImages, type PendingAttachment } from '../src/lib/noteAttachments';
 import { paneSelection, selectionSearchItems } from '../src/lib/selectionSearch';
@@ -187,4 +190,71 @@ test('selection from a read-only widget stays in its own pane, with the editor s
   selection.focusNode = outside;
   assert.equal(paneSelection(root), '');
   assert.equal(paneSelection(root, 'editor text'), 'editor text');
+});
+
+test('split preview and live embeds preserve the author of a relative link at every depth', async () => {
+  const host = 'Preview.md', outer = '架构/Note #roadmap & 100%.md', inner = 'Archive/Inner.md';
+  files.set(host, '# Shared\n\n[[#Shared|host]]\n\n![[Outer]]');
+  files.set(outer, '# Shared\n\n[[#Shared|outer]]\n\n![[Inner]]');
+  files.set(inner, '# Shared\n\n[[#Shared|inner]]\n\n[[#^here|block]]\n\nTarget paragraph ^here');
+  files.set('A.md', '# Shared'); // same heading also exists in the active editor
+  await s().openFile('A.md');
+  const resolveEmbed = async (name: string) => {
+    const path = name === 'Outer' ? outer : name === 'Inner' ? inner : '';
+    return files.has(path) ? { path, content: files.get(path)! } : null;
+  };
+  type Node = DefaultTreeAdapterMap['node'];
+  const links = new Map<string, Pick<Element, 'getAttribute'>>();
+  function scan(n: Node) {
+    if ('tagName' in n && n.tagName === 'a') {
+      const label = n.childNodes.map(c => 'value' in c ? c.value : '').join('');
+      links.set(label, { getAttribute: name => n.attrs.find(a => a.name === name)?.value ?? null });
+    }
+    if ('childNodes' in n) n.childNodes.forEach(scan);
+  }
+  // These are the two render roots used by Preview and CodeMirror's embed provider.
+  for (const path of [host, outer]) {
+    links.clear();
+    scan(parseFragment(await renderMarkdown(files.get(path)!, { rawUrl: x => x, sourcePath: path, resolveEmbed })));
+    for (const [label, expected] of [...(path === host ? [['host', host]] : []), ['outer', outer], ['inner', inner], ['block', inner]]) {
+      const anchor = links.get(label); assert.ok(anchor);
+      let navigation: Promise<void> | undefined;
+      followRenderedWikilink(anchor, path, (link, origin) => { navigation = s().openWikilink(link, origin); });
+      await navigation;
+      assert.equal(s().activePath, expected);
+      assert.equal(consumeHeadingJump(s().headingJump!, s().content, line =>
+        assert.equal(line, label === 'block' ? 7 : 1)), true);
+    }
+  }
+  assert.deepEqual(resolves, []); assert.deepEqual(creates, []);
+});
+
+test('outgoing block links open the block itself, including following IDs for lists and quotes', async () => {
+  files.set('Target.md', [
+    '# Paragraph', '', '```md', 'ignore ^para', '```', '', 'First line', 'Second **line** ^Para', '',
+    '- One', '- Two', '', '^my-list', '', '> Quote', '> continued', '', '^quote-id',
+  ].join('\r\n'));
+  await s().openFile('B.md');
+  for (const [id, line] of [['para', 7], ['MY-list', 10], ['quote-id', 15]] as const) {
+    await s().openWikilink('Target#^' + id + '|打开引用');
+    assert.equal(s().activePath, 'Target.md');
+    assert.equal(consumeHeadingJump(s().headingJump!, s().content.replace(/\r\n/g, '\n'), actual => assert.equal(actual, line)), true);
+  }
+  assert.deepEqual(creates, []);
+  s().setContent('# Unsaved\n\nThis belongs to a new block ^draft'); const n = reads.length;
+  await s().openWikilink('#^draft'); assert.equal(reads.length, n); assert.equal(s().dirty, true);
+  assert.equal(consumeHeadingJump(s().headingJump!, s().content, line => assert.equal(line, 3)), true);
+});
+
+test('missing, invalid, or literal block IDs never flush the existing draft or create a note', async () => {
+  files.set('Literal.md', ['---', 'title: ^literal', '---', '# literal', '', '~~~', 'code ^literal', '~~~', '',
+    'inline `^literal`', '', 'escaped \\^literal', '', 'detached ^literal in prose'].join('\n'));
+  await s().openFile('B.md'); s().setContent('Unsent!'); s().setMobileDrawer('right');
+  for (const target of ['Missing#^id', 'Literal#^literal', 'B#^', 'Literal#^not a real ID']) {
+    await s().openWikilink(target);
+    assert.match(s().toast, /not found/i); assert.equal(s().activePath, 'B.md');
+    assert.equal(s().content, 'Unsent!'); assert.equal(s().dirty, true); assert.equal(s().mobileDrawer, 'right');
+  }
+  assert.equal(findAnchor('^detached', { kind: 'block', text: 'detached' }), undefined);
+  assert.equal(files.get('B.md'), '# B'); assert.deepEqual(creates, []);
 });

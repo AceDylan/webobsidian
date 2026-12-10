@@ -27,6 +27,11 @@ All `{path}` values are vault-relative (URL-encode slashes are fine, e.g. `Notes
 
 ## Create or replace a note
 
+A client supporting older deployments can check `GET /api/v1/health` for
+`capabilities.conditionalNoteWrites === true`. Both old and new servers report
+version `v1`; a missing capability is not a guarantee of create-only writes.
+Never probe by sending a write to a real note.
+
 - **Create:** Send `{"content":"..."}` without `expectedVersion`. The server creates
   the note only if the path is free. An existing note returns `409` and is not changed.
 - **Replace:** Read the note with GET. Use its content as your editing base, then send

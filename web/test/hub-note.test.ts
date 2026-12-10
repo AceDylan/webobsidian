@@ -82,6 +82,7 @@ test('open-note answers carry a reason; save-blocked names the note we stayed on
   const stop = note.onHubOpenNote(async (p) => {
     if (p === 'blocked.md') return { ok: false, reason: 'save-blocked', holding: 'B.md' };
     if (p === 'missing.md') throw Object.assign(new Error('Not found'), { status: 404 });
+    if (p === 'expired.md') throw Object.assign(new Error('Expired'), { status: 401 });
     if (p === 'broken.md') throw new Error('network');
     if (p === 'unconfirmed.md') return undefined as any; // a broken callback must fail closed
     return { ok: true };
@@ -92,6 +93,7 @@ test('open-note answers carry a reason; save-blocked names the note we stayed on
   send({ source: 'hub', type: 'open-note', id: 'c', path: 'broken.md' });
   send({ source: 'hub', type: 'open-note', id: 'd', path: '../x.md' });
   send({ source: 'hub', type: 'open-note', id: 'e', path: 'fine.md' });
+  send({ source: 'hub', type: 'open-note', id: 'g', path: 'expired.md' });
   send({ source: 'hub', type: 'open-note', id: 'f', path: 'unconfirmed.md' });
   await settle();
   await settle();
@@ -101,6 +103,7 @@ test('open-note answers carry a reason; save-blocked names the note we stayed on
   assert.deepEqual(byId.c, { source: 'webobsidian', type: 'open-note', id: 'c', ok: false, reason: 'error' });
   assert.deepEqual(byId.d, { source: 'webobsidian', type: 'open-note', id: 'd', ok: false, reason: 'invalid' });
   assert.deepEqual(byId.e, { source: 'webobsidian', type: 'open-note', id: 'e', ok: true });
+  assert.equal(byId.g.reason, 'reauth');
   assert.deepEqual(byId.f, { source: 'webobsidian', type: 'open-note', id: 'f', ok: false, reason: 'error' });
   assert(toParent.every((m) => m.origin === HUB));
   stop();

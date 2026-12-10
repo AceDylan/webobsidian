@@ -121,7 +121,25 @@ export function ensureVaultBrowsable(d: Settings): boolean {
 }
 
 async function ensureDataDir(): Promise<void> {
-  await fs.mkdir(config.dataDir, { recursive: true });
+  // A custom DATA_DIR can sit inside VAULT_PATH. Do not let initialization
+  // of settings.json itself recursively rebuild a missing mount before boot
+  // has even loaded the settings. Create only directories below an existing root.
+  const root = config.defaultVaultPath;
+  const rel = path.relative(root, config.dataDir);
+  if (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel)) {
+    if (!(await fs.stat(root).catch(() => null))?.isDirectory()) {
+      throw new Error(`Vault directory unavailable: ${root}. Restore the mount before initializing DATA_DIR.`);
+    }
+    let dir = root;
+    for (const part of rel.split(path.sep).filter(Boolean)) {
+      dir = path.join(dir, part);
+      try { await fs.mkdir(dir); } catch (err: any) {
+        if (err?.code !== 'EEXIST' || !(await fs.stat(dir)).isDirectory()) throw err;
+      }
+    }
+  } else {
+    await fs.mkdir(config.dataDir, { recursive: true });
+  }
 }
 
 /** Atomic write: write to tmp then rename; keep a .bak of the previous file. */

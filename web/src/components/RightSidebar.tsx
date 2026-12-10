@@ -208,7 +208,7 @@ function OutgoingPanel() {
           </div>
         )}
         {unresolved.map((target) => (
-          <div key={target} className="outgoing-item unresolved" onClick={() => openWikilink(target)} title={target.includes('#') ? t('Note not found for heading: {target}', { target }) : t('Not created yet — click to create')}>
+          <div key={target} className="outgoing-item unresolved" onClick={() => openWikilink(target)} title={target.includes('#') ? t('Note not found for link: {target}', { target }) : t('Not created yet — click to create')}>
             <Icon name="file-plus" size={14} />
             <span>{target}</span>
           </div>

@@ -30,7 +30,7 @@ import { initSearch, qmd } from './services/search.js';
 import { buildLinkGraph, updateLinkGraphForFile } from './services/links.js';
 import { buildFileIndex, indexFile, unindexFile } from './services/fileindex.js';
 import { setBroadcaster, broadcast } from './services/realtime.js';
-import { getVaultRoot, ensureVault, invalidateStat } from './services/vault.js';
+import { getVaultRoot, invalidateStat } from './services/vault.js';
 import { startAutoSync } from './services/autosync.js';
 import { logHubState } from './services/hubsso.js';
 import { securityHeaders } from './middleware/headers.js';
@@ -49,7 +49,7 @@ process.on('unhandledRejection', (reason) => {
 async function main() {
   await loadSettings();
   await setPasswordIfInitial();
-  await ensureVault();
+  const bootVault = await getVaultRoot(); // fail before indexing/sync if the configured mount is missing
   logHubState();
 
   const app = express();
@@ -121,7 +121,7 @@ async function main() {
 
   server.listen(config.port, config.host, () => {
     console.log(`\n  WebObsidian server → http://${config.host}:${config.port}`);
-    console.log(`  Vault: ${config.defaultVaultPath}`);
+    console.log(`  Vault: ${bootVault}`);
     console.log(`  Data:  ${config.dataDir}\n`);
   });
 }

@@ -9,7 +9,6 @@ import { t } from '../lib/i18n';
 /** Inline rename box shown in place of a tree row's name (Obsidian-style). */
 function RenameInput({ node, onDone }: { node: TreeNode; onDone: () => void }) {
   const loadTree = useStore((s) => s.loadTree);
-  const closeTab = useStore((s) => s.closeTab);
   const notify = useStore((s) => s.notify);
   const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
@@ -33,9 +32,7 @@ function RenameInput({ node, onDone }: { node: TreeNode; onDone: () => void }) {
     const to = dir ? `${dir}/${name}` : name;
     if (to === node.path) return;
     try {
-      if (!(await useStore.getState().prepareMove([node.path]))) return;
-      await api.rename(node.path, to);
-      void closeTab(node.path, { gone: true });
+      if (!(await useStore.getState().renamePath(node.path, to))) return;
     } catch (e: any) {
       notify(e?.message ?? t('Rename failed'));
     }
@@ -87,8 +84,7 @@ function readDragPaths(e: React.DragEvent): string[] {
 
 /** Move every path into targetDir ('' = vault root). Skips no-ops and self/descendant moves. */
 async function moveItemsTo(paths: string[], targetDir: string): Promise<void> {
-  const { closeTab, loadTree, setSelected, notify, prepareMove } = useStore.getState();
-  if (!(await prepareMove(paths))) return;
+  const { renamePath, loadTree, setSelected, notify } = useStore.getState();
   let moved = 0;
   for (const from of pruneDescendants(paths)) {
     if (!from) continue;
@@ -97,8 +93,7 @@ async function moveItemsTo(paths: string[], targetDir: string): Promise<void> {
     if (to === from) continue; // already there
     if (targetDir === from || targetDir.startsWith(`${from}/`)) continue; // into self/descendant
     try {
-      await api.rename(from, to);
-      void closeTab(from, { gone: true });
+      if (!(await renamePath(from, to))) continue;
       moved++;
     } catch (err: any) {
       notify(err?.message ?? t('Move failed'));
@@ -229,9 +224,7 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
       if (targetDir === srcDir) { setClipboard(null); return; } // already here — no-op
       const to = targetDir ? `${targetDir}/${base}` : base;
       try {
-        if (!(await useStore.getState().prepareMove([clip.path]))) return;
-        await api.rename(clip.path, to);
-        void closeTab(clip.path, { gone: true });
+        if (!(await useStore.getState().renamePath(clip.path, to))) return;
         setClipboard(null);
         await loadTree();
         notify(t('Moved'));
@@ -453,7 +446,6 @@ export default function FileTree() {
   const tree = rawTree ? sortTree(rawTree, treeSort) : rawTree;
   const loadTree = useStore((s) => s.loadTree);
   const notify = useStore((s) => s.notify);
-  const closeTab = useStore((s) => s.closeTab);
   const clipboard = useStore((s) => s.clipboard);
   const setClipboard = useStore((s) => s.setClipboard);
   const openContextMenu = useStore((s) => s.openContextMenu);
@@ -514,9 +506,7 @@ export default function FileTree() {
     if (clip.mode === 'cut') {
       if (!clip.path.includes('/')) { setClipboard(null); return; } // already at root — no-op
       try {
-        if (!(await useStore.getState().prepareMove([clip.path]))) return;
-        await api.rename(clip.path, base);
-        void closeTab(clip.path, { gone: true });
+        if (!(await useStore.getState().renamePath(clip.path, base))) return;
         setClipboard(null);
         await loadTree();
         notify(t('Moved'));
