@@ -1449,7 +1449,7 @@ Cập nhật lần cuối: 2026-12-17 (Phase 38 — dependency security upgrades
 
 ## Phase 38 — Dependency security upgrades (maintenance, theo yêu cầu người dùng)
 - [x] M38.1 Production dependencies without known advisories where an upgrade exists: in-range fixes (body-parser, proxy-addr, qs via express 4.22.3, multer 2.5, ws 8.23, js-yaml 3.15, dompurify 3.5, @xmldom/xmldom, semver, mermaid 11.17); majors simple-git 4.3 (ambient `GIT_*` variables are no longer passed to Git; the app sets none), zod 4.6 (object sections use `.prefault({})` so missing sections still get nested defaults), katex 0.19 (no app styles target KaTeX classes; `@types/katex` dropped, katex ships types). Tests `settings-schema`, upload case in `files-content-compat`, unusual note names in `git-sync-target`.
-- [~] M38.2 CI actions on Node 24 (checkout v7, setup-buildx v4, login v4, build-push v7).
+- [x] M38.2 CI actions on Node 24 (checkout v7, setup-buildx v4, login v4, build-push v7).
 - [ ] M38.3 CI image, deploy, production checks, rollback.
 
 ### 2026-12-17 — Phase 38
