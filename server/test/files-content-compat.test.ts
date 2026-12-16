@@ -160,3 +160,26 @@ test('rename rejects live targets including empty directories and races without 
   assert.equal((await move(src, 'new folder')).status, 200);
   assert.equal(await fs.readFile(path.join(vaultRoot, 'new folder/source.txt'), 'utf8'), 'kept');
 });
+
+test('multipart upload stores the exact bytes under the folder and rejects bad forms', async () => {
+  const bytes = Buffer.from([0, 255, 1, 2, 3, 10, 13, 0x89, 0x50]);
+  const form = new FormData();
+  form.append('dir', 'nested');
+  form.append('file', new Blob([bytes]), 'Screenshot 2026-12-17.png');
+  const up = (body: FormData) => fetch(`${baseUrl}/api/files/upload`, {
+    method: 'POST', body, headers: { 'x-webobsidian-proxy-auth': 'route-test-secret' },
+  });
+  const res = await up(form);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, path: 'nested/Screenshot 2026-12-17.png', size: bytes.length });
+  assert.deepEqual(await fs.readFile(path.join(vaultRoot, 'nested/Screenshot 2026-12-17.png')), bytes);
+
+  const noFile = new FormData();
+  noFile.append('dir', 'nested');
+  assert.equal((await up(noFile)).status, 400);
+
+  const wrongField = new FormData();
+  wrongField.append('attachment', new Blob([bytes]), 'x.png');
+  assert.ok((await up(wrongField)).status >= 400);
+  await assert.rejects(fs.stat(path.join(vaultRoot, 'x.png')));
+});

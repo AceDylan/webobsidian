@@ -14,6 +14,12 @@ process.env.VAULT_PATH = path.join(fixtureRoot, 'vault');
 process.env.GIT_CONFIG_GLOBAL = path.join(fixtureRoot, 'no-global-config');
 process.env.GIT_CONFIG_NOSYSTEM = '1';
 process.env.GIT_ALLOW_PROTOCOL = 'file'; // Fixtures must never contact a network remote.
+// simple-git 4 drops inherited GIT_* variables from the processes it starts, so the
+// lines above only isolate this file's own `git` helper. Point HOME/XDG at the fixture
+// as well: those pass through, keeping the app's Git away from the host's config.
+process.env.HOME = path.join(fixtureRoot, 'home');
+process.env.XDG_CONFIG_HOME = path.join(fixtureRoot, 'home', '.config');
+await fs.mkdir(process.env.XDG_CONFIG_HOME, { recursive: true });
 
 const { updateSettings } = await import('../src/services/settings.js');
 const { gitRouter } = await import('../src/routes/git.js');
@@ -322,4 +328,32 @@ test('unfinished resolved merge uses the app author even without local/global id
   assert.equal(await git(remote, 'rev-parse', 'main^2'), mergeParent);
   assert.equal(await git(remote, 'show', 'main:note.md'), 'user resolved both');
   assert.equal(await git(remote, 'show', '-s', '--format=%an <%ae>', 'main'), 'Vault Author <vault-author@example.test>');
+});
+
+test('unusual note names sync, list history and restore the exact version', async () => {
+  const { vault, remote } = await seed();
+  const names = ['-starts-with-dash.md', 'code/C++::parse.md', '周报 2026 [草稿].md', 'a "quoted" name.md'];
+  await fs.mkdir(path.join(vault, 'code'));
+  for (const n of names) await fs.writeFile(path.join(vault, n), `first ${n}\n`);
+  assert.equal((await api('sync')).body.ok, true);
+  for (const n of names) await fs.writeFile(path.join(vault, n), `second ${n}\n`);
+  const second = await api('sync');
+  assert.equal(second.body.ok, true, JSON.stringify(second));
+  for (const n of names) assert.equal(await git(remote, 'show', `main:${n}`), `second ${n}`);
+  const { fileVersion } = await import('../src/services/vault.js');
+  for (const n of names) {
+    const res = await fetch(`${url}/log?path=${encodeURIComponent(n)}`, { headers: { authorization: `Bearer ${bearer}` } });
+    const { commits } = await res.json() as { commits: { hash: string }[] };
+    assert.equal(commits.length, 2, n);
+    const shown = await fetch(`${url}/show?hash=${commits[1].hash}&path=${encodeURIComponent(n)}`,
+      { headers: { authorization: `Bearer ${bearer}` } });
+    assert.equal((await shown.json() as { content: string }).content, `first ${n}\n`);
+    const restored = await fetch(`${url}/restore`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ hash: commits[1].hash, path: n, expectedVersion: await fileVersion(n) }),
+    });
+    assert.equal(restored.status, 200, n);
+    assert.equal(await fs.readFile(path.join(vault, n), 'utf8'), `first ${n}\n`);
+  }
 });

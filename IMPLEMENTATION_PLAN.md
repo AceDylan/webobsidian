@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-10 (Phase 37 — vault safety, rename with links, Git target, navigation, PRD 2.6)
+Cập nhật lần cuối: 2026-12-17 (Phase 38 — dependency security upgrades, Node 24 CI actions)
 
 ---
 
@@ -1446,3 +1446,14 @@ Cập nhật lần cuối: 2026-12-10 (Phase 37 — vault safety, rename with li
 - Alpine (the runtime image) has no `renameat2` wrapper in musl 3.24; the raw-syscall branch of the move helper was run in that image on an ext4 bind mount: occupied file and occupied empty folder → refused, free target → moved, missing source → reported.
 - Production: `32c9aba`, Docker Image CI run `48495803074` succeeded (`sha256:645152f1…`). `/opt/webobsidian/docker-compose.yml` now mounts the vault with `create_host_path: false`; only WebObsidian was recreated: healthy, 0 restarts, 202 notes restored from the existing index (format unchanged), `/api/v1/health` announces `conditionalNoteWrites`, unauthenticated file/git/notes APIs 401, the move helper refuses an occupied target inside the container, the vault's own Git tree stayed clean. Git sync is disabled here, so the new target checks do not affect this deployment.
 - Rollback (index format unchanged, nothing to delete): `docker tag webobsidian:rollback-pre-20261210 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian`. Roll Bookmark Hub back as well if its todo mirror is in use: the new Hub refuses to mirror to a server without `conditionalNoteWrites`.
+
+## Phase 38 — Dependency security upgrades (maintenance, theo yêu cầu người dùng)
+- [x] M38.1 Production dependencies without known advisories where an upgrade exists: in-range fixes (body-parser, proxy-addr, qs via express 4.22.3, multer 2.5, ws 8.23, js-yaml 3.15, dompurify 3.5, @xmldom/xmldom, semver, mermaid 11.17); majors simple-git 4.3 (ambient `GIT_*` variables are no longer passed to Git; the app sets none), zod 4.6 (object sections use `.prefault({})` so missing sections still get nested defaults), katex 0.19 (no app styles target KaTeX classes; `@types/katex` dropped, katex ships types). Tests `settings-schema`, upload case in `files-content-compat`, unusual note names in `git-sync-target`.
+- [~] M38.2 CI actions on Node 24 (checkout v7, setup-buildx v4, login v4, build-push v7).
+- [ ] M38.3 CI image, deploy, production checks, rollback.
+
+### 2026-12-17 — Phase 38
+- `npm audit --omit=dev`: 14 (3 critical, 7 high) → 2 low. Remaining: KaTeX 0.16 bundled inside mermaid 11 (only exploitable after another prototype pollution; fixed only in mermaid 13, a restructured major). Desktop/dev tooling (electron 33, electron-builder 25, esbuild 0.24) needs majors that cannot be verified here and is not part of the server image; left as is.
+- Local validation: typecheck server + web clean; server 78 passed / 1 skipped (LFS, no git-lfs on the host); web 97/97. zod 3 vs 4 parse results compared on synthetic files and the production `settings.json` (in memory, nothing printed): identical.
+- Known, not changed here: multer decodes multipart file names as latin1 (its default since 1.x), so an attachment dropped with a non-ASCII name is saved under a garbled name.
+
