@@ -183,3 +183,25 @@ test('multipart upload stores the exact bytes under the folder and rejects bad f
   assert.ok((await up(wrongField)).status >= 400);
   await assert.rejects(fs.stat(path.join(vaultRoot, 'x.png')));
 });
+
+test('multipart upload keeps non-ASCII file names (UTF-8, not latin1)', async () => {
+  const up = (body: FormData) => fetch(`${baseUrl}/api/files/upload`, {
+    method: 'POST', body, headers: { 'x-webobsidian-proxy-auth': 'route-test-secret' },
+  });
+  const cases = [
+    { name: '会议 纪要（终稿）📎.pdf', bytes: Buffer.from('中文附件 bytes \u0000\u00ff', 'utf8') },
+    { name: 'Plain Report v2.txt', bytes: Buffer.from('plain ascii') },
+  ];
+  for (const { name, bytes } of cases) {
+    const form = new FormData();
+    form.append('dir', 'nested');
+    form.append('file', new Blob([bytes]), name);
+    const res = await up(form);
+    assert.equal(res.status, 200, name);
+    assert.deepEqual(await res.json(), { ok: true, path: `nested/${name}`, size: bytes.length });
+    assert.ok((await fs.readdir(path.join(vaultRoot, 'nested'))).includes(name), name);
+    assert.deepEqual(await fs.readFile(path.join(vaultRoot, 'nested', name)), bytes);
+    const read = await request(`/api/files/content?exact=1&path=${encodeURIComponent(`nested/${name}`)}`);
+    assert.equal(read.status, 200, name);
+  }
+});

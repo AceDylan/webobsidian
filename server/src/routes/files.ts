@@ -17,7 +17,14 @@ import { sendFileWithRange } from '../services/httpfile.js';
 export const filesRouter = Router();
 filesRouter.use(requireAuth);
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 512 * 1024 * 1024 } });
+// multer defaults to latin1 for multipart file names, which garbles non-ASCII
+// names (e.g. Chinese attachments). Browsers send them as raw UTF-8.
+// `defParamCharset` exists in multer 2.x but not yet in @types/multer.
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 512 * 1024 * 1024 },
+  defParamCharset: 'utf8',
+} as multer.Options & { defParamCharset: string });
 
 const isMd = (p: string) => /\.(md|markdown)$/i.test(p);
 
