@@ -31,53 +31,6 @@ export interface OpenFileOptions {
   exactNote?: boolean;
 }
 
-/** A color group in the graph (nodes matching `query` are tinted `color`). */
-export interface GraphGroup {
-  query: string;
-  color: string;
-}
-
-export type GraphMode = 'galaxy' | 'graph';
-
-/** Persisted Graph view filters/display/forces — mirrors Obsidian's graph panel. */
-export interface GraphSettings {
-  // filters
-  search: string;
-  tags: boolean;
-  attachments: boolean;
-  existingOnly: boolean;
-  orphans: boolean;
-  // groups
-  groups: GraphGroup[];
-  // display (Obsidian's native ranges/defaults)
-  arrows: boolean;
-  textFade: number; // -3..3, default 0 — higher = labels need more zoom
-  nodeSize: number; // 0.1..5, default 1
-  linkThickness: number; // 0.1..5, default 1
-  // forces (Obsidian's native ranges/defaults)
-  centerForce: number; // 0..1, default 0.52
-  repelForce: number; // 0..20, default 10
-  linkForce: number; // 0..1, default 1
-  linkDistance: number; // 30..500, default 250
-}
-
-export const DEFAULT_GRAPH_SETTINGS: GraphSettings = {
-  search: '',
-  tags: false,
-  attachments: false,
-  existingOnly: false,
-  orphans: true,
-  groups: [],
-  arrows: false,
-  textFade: 0,
-  nodeSize: 1,
-  linkThickness: 1,
-  centerForce: 0.52,
-  repelForce: 10,
-  linkForce: 1,
-  linkDistance: 250,
-};
-
 export interface ContextMenuItem {
   label: string;
   danger?: boolean;
@@ -205,12 +158,6 @@ interface AppState {
   /** Open (true) or close (false) the Graph view tab. */
   setGraph: (v: boolean) => void;
   openGraph: () => Promise<boolean>;
-  graphSettings: GraphSettings;
-  /** Graph tab mode: 星图 galaxy (default) or the Obsidian-style 关系图 (PRD 2.0). */
-  graphMode: GraphMode;
-  setGraphMode: (m: GraphMode) => void;
-  setGraphSettings: (patch: Partial<GraphSettings>) => void;
-  resetGraphSettings: () => void;
 
   contextMenu: ContextMenuState | null;
   openContextMenu: (m: ContextMenuState) => void;
@@ -282,7 +229,7 @@ const TEXT_RE = /\.(md|markdown|txt|json|csv|canvas|css|js|ya?ml)$/i;
 // ---- server-side workspace persistence (shared across browsers/devices) ----
 const PERSIST_KEYS = [
   'tabs', 'activePath', 'viewMode', 'expanded', 'splitPath', 'splitDirection',
-  'recent', 'bookmarks', 'leftPanel', 'rightPanel', 'leftOpen', 'rightOpen', 'graphSettings', 'graphMode',
+  'recent', 'bookmarks', 'leftPanel', 'rightPanel', 'leftOpen', 'rightOpen',
   'treeSort', 'autoReveal',
 ] as const;
 
@@ -290,25 +237,6 @@ function pickPersisted(s: any): Record<string, unknown> {
   const o: Record<string, unknown> = {};
   for (const k of PERSIST_KEYS) o[k] = s[k];
   return o;
-}
-
-/**
- * Merge persisted graph settings over defaults. Settings saved before the move
- * to Obsidian-native slider units (all sliders were normalized 0..1) are detected
- * by linkDistance ≤ 1 — keep the filters/groups but reset display/forces.
- */
-function migrateGraphSettings(gs: unknown): GraphSettings {
-  if (!gs || typeof gs !== 'object') return DEFAULT_GRAPH_SETTINGS;
-  const merged = { ...DEFAULT_GRAPH_SETTINGS, ...(gs as Partial<GraphSettings>) };
-  if (typeof merged.linkDistance !== 'number' || merged.linkDistance <= 1) {
-    const d = DEFAULT_GRAPH_SETTINGS;
-    Object.assign(merged, {
-      textFade: d.textFade, nodeSize: d.nodeSize, linkThickness: d.linkThickness,
-      centerForce: d.centerForce, repelForce: d.repelForce, linkForce: d.linkForce,
-      linkDistance: d.linkDistance,
-    });
-  }
-  return merged;
 }
 
 function applyPersisted(s: any, set: (p: any) => void): void {
@@ -327,8 +255,6 @@ function applyPersisted(s: any, set: (p: any) => void): void {
     rightPanel: ['backlinks', 'outgoing', 'tags', 'outline'].includes(s.rightPanel) ? s.rightPanel : 'backlinks',
     leftOpen: s.leftOpen !== false,
     rightOpen: s.rightOpen !== false,
-    graphSettings: migrateGraphSettings(s.graphSettings),
-    graphMode: s.graphMode === 'graph' ? 'graph' : 'galaxy',
   });
 }
 
@@ -915,12 +841,6 @@ export const useStore = create<AppState>()(
         }));
         return true;
       },
-      graphSettings: DEFAULT_GRAPH_SETTINGS,
-      graphMode: 'galaxy',
-      setGraphMode: (graphMode) => set({ graphMode }),
-      setGraphSettings: (patch) =>
-        set((s) => ({ graphSettings: { ...s.graphSettings, ...patch } })),
-      resetGraphSettings: () => set({ graphSettings: DEFAULT_GRAPH_SETTINGS }),
 
       contextMenu: null,
       openContextMenu: (m) => set({ contextMenu: m }),

@@ -1,8 +1,8 @@
 /* Cinematic layer (PRD FR-16). Everything is scoped to .fx-cinematic, which App sets only for
    Neural / Halo dark with ui.effects = cinematic and full motion. Writing and reading surfaces
    stay opaque and still: only chrome loops, and the note pane wrapper animates once on change. */
-.fx-cinematic { --fx-a: #f2c46d; --fx-b: #5ee7ff; --fx-hot: #fff3d6; --fx-glow: rgb(242 196 109 / .45); --fx-soft: rgb(242 196 109 / .14); --fx-line: rgb(242 196 109 / .26); }
-.fx-cinematic.halo-theme { --fx-a: #5ee7ff; --fx-b: #a78bfa; --fx-hot: #e6fbff; --fx-glow: rgb(94 231 255 / .42); --fx-soft: rgb(94 231 255 / .12); --fx-line: rgb(94 231 255 / .24); }
+.fx-cinematic { --fx-core: 242 196 109; --fx-a: #f2c46d; --fx-b: #5ee7ff; --fx-hot: #fff3d6; --fx-glow: rgb(242 196 109 / .45); --fx-soft: rgb(242 196 109 / .14); --fx-line: rgb(242 196 109 / .26); }
+.fx-cinematic.halo-theme { --fx-core: 94 231 255; --fx-a: #5ee7ff; --fx-b: #a78bfa; --fx-hot: #e6fbff; --fx-glow: rgb(94 231 255 / .42); --fx-soft: rgb(94 231 255 / .12); --fx-line: rgb(94 231 255 / .24); }
 
 /* ---------------------------------------------------------------- boot title card */
 .fx-boot { position: fixed; inset: 0; z-index: 1000; pointer-events: none; overflow: hidden; color: #f3ead8; font-family: var(--font-mono); }
@@ -165,7 +165,59 @@
 @keyframes fx-title-slam { from { letter-spacing: .9em; opacity: 0; filter: blur(6px); } to { letter-spacing: .32em; opacity: 1; filter: none; } }
 .fx-cinematic .galaxy-card { transition: box-shadow var(--dur-std) ease-out, border-color var(--dur-std) ease-out; }
 .fx-cinematic .galaxy-card:hover, .fx-cinematic .galaxy-card:focus-visible { border-color: var(--fx-line); box-shadow: 0 0 0 1px var(--fx-line), 0 0 34px -8px var(--fx-glow), inset 0 1px 0 rgb(255 255 255 / .08); }
-.fx-cinematic .graph-mode-switch button[aria-pressed=true] { box-shadow: 0 0 16px -4px var(--fx-glow), inset 0 0 0 1px var(--fx-line); }
+
+/* ---------------------------------------------------------------- star core (PRD 2.7) */
+/* The galaxy's core lights the whole workspace: a star just past the top-right corner of the
+   note area, its corona, two orbit arcs and a sparse starfield. One static layer painted once
+   behind the note (no animation, no blur); the text column itself only gets the faint far rim. */
+.fx-cinematic .editor-area { position: relative; isolation: isolate; }
+.fx-cinematic .editor-area::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(circle at 100% 0, rgb(255 247 230 / .5) 0 10px, rgb(var(--fx-core) / .34) 26px, rgb(var(--fx-core) / .14) 90px, rgb(var(--fx-core) / .05) 220px, transparent 420px),
+    radial-gradient(circle at 100% 0, transparent 0 239px, rgb(var(--fx-core) / .13) 240px, transparent 241.5px),
+    radial-gradient(circle at 100% 0, transparent 0 419px, rgb(var(--fx-core) / .07) 420px, transparent 421.5px),
+    radial-gradient(60% 45% at 0 100%, rgb(94 120 255 / .05), transparent 70%); }
+/* Corona rays fan out of the core and fade long before the reading column. */
+.fx-cinematic .editor-area::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    repeating-conic-gradient(from 180deg at 100% 0, rgb(var(--fx-core) / .07) 0deg .7deg, transparent .7deg 6.5deg),
+    radial-gradient(1px 1px at 22px 34px, rgb(255 255 255 / .5), transparent),
+    radial-gradient(1px 1px at 131px 87px, rgb(255 255 255 / .32), transparent),
+    radial-gradient(1.5px 1.5px at 203px 191px, rgb(var(--fx-core) / .55), transparent),
+    radial-gradient(1px 1px at 61px 233px, rgb(255 255 255 / .28), transparent),
+    radial-gradient(1px 1px at 251px 21px, rgb(190 220 255 / .4), transparent);
+  background-size: 100% 100%, 280px 280px, 280px 280px, 280px 280px, 280px 280px, 280px 280px;
+  -webkit-mask-image: radial-gradient(circle at 100% 0, #000 0, rgb(0 0 0 / .55) 320px, rgb(0 0 0 / .22) 70%);
+  mask-image: radial-gradient(circle at 100% 0, #000 0, rgb(0 0 0 / .55) 320px, rgb(0 0 0 / .22) 70%); }
+/* The note surfaces let the layer through; their text, selection and widgets are unchanged. */
+.fx-cinematic .editor-area :is(.cm-host, .cm-editor, .cm-gutters, .markdown-preview, .empty-state) { background: transparent !important; }
+/* A light filament along the header's lower edge, brightest where the core sits. */
+.fx-cinematic .view-header { position: relative; }
+.fx-cinematic .view-header::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgb(var(--fx-core) / .16) 45%, rgb(var(--fx-core) / .55) 92%, rgb(255 247 230 / .8)); }
+/* Status bar: the pulsing dot becomes a small star core. */
+.fx-cinematic .status-bar::before { width: 8px; height: 8px; background: radial-gradient(circle, #fff 0 18%, var(--fx-hot) 30%, var(--fx-a) 50%, transparent 74%);
+  box-shadow: 0 0 6px 1px var(--fx-glow), 0 0 16px 3px var(--fx-soft); }
+/* Empty workspace: the launcher icon is replaced by the core with a tilted orbit. */
+.fx-cinematic .empty-launch .big { position: relative; width: 76px; height: 76px; margin: 0 auto 18px; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 9%, var(--fx-hot) 17%, var(--fx-a) 32%, rgb(var(--fx-core) / .3) 52%, transparent 70%);
+  box-shadow: 0 0 46px 6px rgb(var(--fx-core) / .2); }
+.fx-cinematic .empty-launch .big svg { display: none; }
+.fx-cinematic .empty-launch .big::before { content: ''; position: absolute; inset: -14px -30px; border-radius: 50%; border: 1px solid rgb(var(--fx-core) / .45);
+  border-left-color: transparent; transform: rotate(-18deg) scaleY(.36); animation: fx-orbit 14s linear infinite; }
+.fx-cinematic .empty-launch .big::after { content: ''; position: absolute; inset: -28px; border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(rgb(var(--fx-core) / .16) 0deg 1.2deg, transparent 1.2deg 15deg);
+  -webkit-mask-image: radial-gradient(circle, transparent 34%, #000 42%, transparent 70%); mask-image: radial-gradient(circle, transparent 34%, #000 42%, transparent 70%); }
+@keyframes fx-orbit { from { transform: rotate(-18deg) scaleY(.36) rotate(0deg); } to { transform: rotate(-18deg) scaleY(.36) rotate(360deg); } }
+/* Phones: the column spans the screen, so the core shrinks and the rays fade sooner. */
+@media (max-width: 767px) {
+  .fx-cinematic .editor-area::before { background:
+    radial-gradient(circle at 100% 0, rgb(255 247 230 / .4) 0 6px, rgb(var(--fx-core) / .26) 16px, rgb(var(--fx-core) / .09) 60px, rgb(var(--fx-core) / .03) 150px, transparent 260px),
+    radial-gradient(circle at 100% 0, transparent 0 149px, rgb(var(--fx-core) / .1) 150px, transparent 151.5px),
+    radial-gradient(60% 45% at 0 100%, rgb(94 120 255 / .04), transparent 70%); }
+  .fx-cinematic .editor-area::after { -webkit-mask-image: radial-gradient(circle at 100% 0, #000 0, rgb(0 0 0 / .35) 200px, rgb(0 0 0 / .14) 60%);
+    mask-image: radial-gradient(circle at 100% 0, #000 0, rgb(0 0 0 / .35) 200px, rgb(0 0 0 / .14) 60%); }
+}
 
 /* Phones and every touch screen (foldables, tablets — FR-17.4): no blur, opaque chrome and
    drawers over the note. A touch device at desktop width still has phone-class GPU memory:
@@ -178,7 +230,7 @@
 /* Endless repaint loops (light rails, glints, glows) only on big pointer screens. */
 @media (prefers-reduced-motion: reduce), (max-width: 767px), (hover: none) and (pointer: coarse) {
   .fx-cinematic .ribbon::after, .fx-cinematic .tab.active::before, .fx-cinematic .status-bar::before, .fx-cinematic .galaxy-mark::after,
-  .fx-cinematic .tree-row.active, .fx-cinematic .galaxy-mark { animation: none; }
+  .fx-cinematic .tree-row.active, .fx-cinematic .galaxy-mark, .fx-cinematic .empty-launch .big::before { animation: none; }
 }
 /* Phone: one-shot effects only. */
 @media (max-width: 768px) {

@@ -18,10 +18,8 @@
     "@codemirror/state": "^6.4.1",
     "@codemirror/theme-one-dark": "^6.1.2",
     "@codemirror/view": "^6.34.2",
-    "d3-force": "^3.0.0",
     "katex": "^0.19.1",
     "mermaid": "^11.17.2",
-    "pixi.js": "^8.19.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "rehype-raw": "^7.0.0",
@@ -35,7 +33,6 @@
     "zustand": "^5.0.1"
   },
   "devDependencies": {
-    "@types/d3-force": "^3.0.10",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",

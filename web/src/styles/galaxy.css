@@ -1,17 +1,8 @@
-/* Graph tab: 星图 / 关系图 switch and the galaxy scene (PRD 2.0). Always night, like the graph. */
+/* Graph tab: the galaxy scene (PRD 2.0; the Pixi 关系图 was removed in 2.7). Always night. */
 .graph-tab { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; }
-.graph-mode-switch { position: absolute; z-index: 20; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 3px; border-radius: 999px; }
-.graph-mode-switch button { border: 0; background: transparent; color: #a1a1aa; font: 500 12.5px/1 var(--font-ui); padding: 7px 14px; border-radius: 999px; cursor: pointer; transition: background var(--dur-micro) ease-out, color var(--dur-micro) ease-out; }
-.graph-mode-switch button:hover { color: #f4f4f5; }
-.graph-mode-switch button[aria-pressed=true] { background: rgb(255 255 255 / .1); color: #fafafa; box-shadow: inset 0 1px 0 rgb(255 255 255 / .08); }
-.graph-mode-switch button:focus-visible { outline: 1px solid #f2c46d; outline-offset: 1px; }
-@media (max-width: 768px) {
-  .graph-tab[data-mode=graph] .graph-mode-switch { top: 52px; left: 10px; transform: none; }
-  .graph-tab[data-mode=galaxy] .graph-mode-switch { top: 12px; left: auto; right: 12px; transform: none; }
-}
 
 /* Glass: one recipe for every floating surface of the galaxy. */
-.graph-mode-switch, .galaxy .glass, .galaxy-card, .galaxy-back, .galaxy-results {
+.galaxy .glass, .galaxy-card, .galaxy-back, .galaxy-results {
   background: linear-gradient(180deg, rgb(28 29 34 / .62), rgb(12 12 15 / .58));
   -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
   border: 1px solid rgb(255 255 255 / .08);

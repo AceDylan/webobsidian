@@ -15,12 +15,12 @@ api.getUiState = async () => { if (failed) throw new Error('offline'); return re
 api.read = async (path) => { reads.push(path); return { content: '# Selected note', version: 'v1' }; };
 api.putUiState = async () => ({ ok: true });
 
-test('root lands on Graph while preserving saved tabs, mode and note navigation', async () => {
+test('root lands on Graph while preserving saved tabs and note navigation; old graph keys are ignored', async () => {
   restored = { tabs: [{ path: 'Saved.md', title: 'Saved.md' }], activePath: 'Saved.md', graphMode: 'graph' };
   await useStore.getState().loadUiState(GRAPH_PATH);
   assert.equal(useStore.getState().activePath, GRAPH_PATH);
   assert.deepEqual(useStore.getState().tabs.map((t) => t.path), ['Saved.md', GRAPH_PATH]);
-  assert.equal(useStore.getState().graphMode, 'graph');
+  assert.equal('graphMode' in useStore.getState(), false);
   assert.equal(useStore.getState().content, '');
   assert.deepEqual(reads, []);
   await useStore.getState().openFile('Saved.md');

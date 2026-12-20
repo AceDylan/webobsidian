@@ -150,8 +150,7 @@ export default function Workspace() {
     let items: ContextMenuItem[];
     if (path === GRAPH_PATH) {
       items = [
-        // GraphView owns the Pixi renderer — it listens for this event and
-        // extracts the stage to a PNG (a plain canvas read would be blank).
+        // GalaxyView listens for this event and copies its canvas as a PNG.
         { label: t('Copy screenshot'), icon: 'camera', onClick: () => window.dispatchEvent(new CustomEvent('wo-graph-screenshot')) },
         { label: '', separator: true },
         ...tabItems,
@@ -326,7 +325,7 @@ export default function Workspace() {
               {tab.path === GRAPH_PATH && (
                 <Icon name="graph" size={13} style={{ marginRight: 4, flexShrink: 0 }} />
               )}
-              <span className="title">{tab.path === GRAPH_PATH ? <>{t('Graph view')}<ChromeLabel english="Graph view" chinese="图谱" /></> : tab.title.replace(/\.(md|markdown)$/, '')}</span>
+              <span className="title">{tab.path === GRAPH_PATH ? <>{t('Graph view')}<ChromeLabel english="Galaxy" chinese="星图" /></> : tab.title.replace(/\.(md|markdown)$/, '')}</span>
               {dirty && activePath === tab.path ? (
                 <span className="dot">●</span>
               ) : (
@@ -373,7 +372,7 @@ export default function Workspace() {
           <span className="grow" />
           <span className="crumbs">
             {activePath === GRAPH_PATH
-              ? <>{t('Graph view')}<ChromeLabel english="Graph view" chinese="图谱" /></>
+              ? <>{t('Graph view')}<ChromeLabel english="Galaxy" chinese="星图" /></>
               : activePath.split('/').map((seg, i) => (
                   <span key={i}>
                     {i > 0 && <span className="sep">/</span>}

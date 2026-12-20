@@ -995,59 +995,14 @@ body.wo-col-resizing .sidebar, body.wo-col-resizing .right-sidebar { transition:
 .cm-wikilink { color: var(--text-accent); cursor: pointer; }
 .cm-wikilink:hover { text-decoration: underline; }
 
-/* Graph (lives inside a workspace tab, like Obsidian) */
-.graph-view { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; }
-.graph-canvas-wrap { position: relative; flex: 1; overflow: hidden; background: var(--bg-primary); }
-.graph-canvas-wrap canvas { display: block; }
-.graph-hint { position: absolute; bottom: 10px; left: 12px; font-size: 11px; color: var(--text-faint);
-  background: var(--bg-secondary); padding: 4px 10px; border-radius: 12px; pointer-events: none; opacity: .85; }
 
-/* build-error overlay (filters produced an unrenderable graph) */
-.graph-error { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-  display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center;
-  background: var(--bg-secondary); border: 1px solid var(--bg-modifier-border); border-radius: var(--radius);
-  padding: 18px 22px; color: var(--text-muted); font-size: 13px; max-width: 320px; box-shadow: var(--shadow); }
-
-/* floating button to re-open the filters panel */
-.graph-panel-open { position: absolute; top: 12px; right: 12px; width: 30px; height: 30px;
-  display: grid; place-items: center; border: 1px solid var(--bg-modifier-border);
-  background: var(--bg-secondary); color: var(--text-muted); border-radius: var(--radius); cursor: pointer; }
-.graph-panel-open:hover { color: var(--text-normal); background: var(--bg-modifier-hover); }
-
-/* filters panel overlay */
-.graph-panel { position: absolute; top: 12px; right: 12px; width: 248px; max-height: calc(100% - 24px);
-  overflow-y: auto; background: var(--bg-secondary); border: 1px solid var(--bg-modifier-border);
-  border-radius: var(--radius); box-shadow: var(--shadow, 0 6px 24px rgba(0,0,0,.18)); padding: 4px; font-size: 13px; }
-.graph-section { border-bottom: 1px solid var(--bg-modifier-border); padding: 6px 8px 10px; }
-.graph-section:last-child { border-bottom: 0; }
-.graph-section-head { display: flex; align-items: center; gap: 2px; margin-bottom: 6px; }
-.graph-section-title { display: flex; align-items: center; gap: 4px; border: 0; background: transparent;
-  color: var(--text-muted); font-weight: 500; font-size: 13px; cursor: pointer; padding: 2px 0; }
-.graph-section-title:hover { color: var(--text-normal); }
-.graph-section-title svg { color: var(--text-faint); }
-.graph-section-body { display: flex; flex-direction: column; gap: 8px; }
-.graph-section-body .text-input { font-size: 12px; padding: 5px 8px; }
-
-.graph-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.graph-row-label { color: var(--text-muted); font-size: 13px; }
-.graph-slider { display: flex; flex-direction: column; gap: 4px; }
-.graph-slider input[type=range] { width: 100%; accent-color: var(--interactive-accent); cursor: pointer; }
-
-/* toggle switch (Obsidian-style pill) */
+/* toggle switch (Obsidian-style pill; share dialog) */
 .graph-switch { position: relative; width: 34px; height: 18px; border-radius: 10px; border: 0;
   background: var(--bg-modifier-border); cursor: pointer; flex-shrink: 0; transition: background .15s; padding: 0; }
 .graph-switch.on { background: var(--interactive-accent); }
 .graph-knob { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
   background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
 .graph-switch.on .graph-knob { transform: translateX(16px); }
-
-/* color group rows */
-.graph-group-row { display: flex; align-items: center; gap: 6px; }
-.graph-group-row .text-input { flex: 1; }
-.graph-color { width: 26px; height: 26px; padding: 0; border: 1px solid var(--bg-modifier-border);
-  border-radius: var(--radius-s); background: transparent; cursor: pointer; flex-shrink: 0; }
-.graph-color::-webkit-color-swatch-wrapper { padding: 2px; }
-.graph-color::-webkit-color-swatch { border: 0; border-radius: 3px; }
 
 /* ---- Public share page (/share/<id>) — FR-10 ---- */
 .public-page { height: 100%; min-height: 100vh; background: var(--bg-primary); display: flex; flex-direction: column; }
@@ -1264,86 +1219,6 @@ body.wo-col-resizing .sidebar, body.wo-col-resizing .right-sidebar { transition:
   transition: var(--transition);
 }
 .format-toolbar button:hover { background: var(--bg-modifier-hover); color: var(--text-normal); }
-
-/* Graph "Find node" search (floating, top-left of the graph canvas) */
-.graph-node-search {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 240px;
-  padding: 5px 9px;
-  background: var(--bg-primary);
-  border: 1px solid var(--border-color, var(--bg-modifier-border, #ddd));
-  border-radius: 8px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
-  color: var(--text-muted);
-}
-.graph-node-search input {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  font-size: 13px;
-  color: var(--text-normal);
-}
-.graph-node-results {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  max-height: 320px;
-  overflow-y: auto;
-  background: var(--bg-primary);
-  border: 1px solid var(--border-color, var(--bg-modifier-border, #ddd));
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-  padding: 4px;
-}
-.graph-node-result {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  width: 100%;
-  padding: 5px 8px;
-  border: none;
-  background: transparent;
-  border-radius: 6px;
-  cursor: pointer;
-  text-align: left;
-}
-.graph-node-result:hover {
-  background: var(--bg-secondary, rgba(0, 0, 0, 0.05));
-}
-.gnr-label {
-  font-size: 13px;
-  color: var(--text-normal);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
-}
-.gnr-label.gnr-tag { color: #3aa757; }
-.gnr-label.gnr-unresolved { color: var(--text-faint); }
-.gnr-label.gnr-attachment { color: #e0a008; }
-.gnr-path {
-  font-size: 11px;
-  color: var(--text-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
-}
-.graph-node-empty {
-  padding: 8px;
-  font-size: 12px;
-  color: var(--text-faint);
-}
 
 /* ---- Share dialog + shared-note badge (FR-10) ---- */
 .share-globe { color: var(--interactive-accent); margin-left: 4px; flex-shrink: 0; }

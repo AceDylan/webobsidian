@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-17 (Phase 38 — dependency security upgrades, Node 24 CI actions, UTF-8 upload file names)
+Cập nhật lần cuối: 2026-12-20 (Phase 39 — galaxy-only graph tab, workspace star core)
 
 ---
 
@@ -482,6 +482,7 @@ Cập nhật lần cuối: 2026-12-17 (Phase 38 — dependency security upgrades
       origin Hub, kẹp 0–4000) ⇒ thanh lấy giá trị lớn hơn. Test `web/test/hub-keyboard.test.ts`.
 
 ### Nhật ký tiến độ
+- 2026-12-20 (Phase 39): bỏ 「关系图」 Pixi (tab graph chỉ còn 星图; gỡ `pixi.js`, `d3-force`, `graphMode`/`graphSettings`), thêm lõi sao tĩnh cho vùng ghi chú, đường sáng header, chấm status bar và launcher trống (PRD 2.7 / FR-19). Chi tiết ở Phase 39.
 - 2026-10-07 (Phase 35): 星图 — sứa đổi thành hành tinh thủ tục được sao chiếu sáng (vành, mặt trăng), tia sáng toả từ lõi, chú giải, đo từ xa FPS, tạm dừng/đặt lại, Ctrl/⌘K, danh sách note nổi, thẻ note hiển thị toàn văn. Typecheck sạch, test web 44/44 (mới: galaxy-planets), Playwright 56/56 + 51/51 + 12/12.
 - 2026-10-07 (Phase 34): 星图 vẽ lại — lõi sao (plasma, đĩa bồi tụ trước/sau, thấu kính, tia, phản lực, sóng nhịp tim), sứa phát quang (chuông co bóp, xúc tu sóng, đèn viền), ống năng lượng có xung, sợi nhánh mọc dần; bố cục nhánh bám sát panel trên màn rộng. Typecheck sạch, test web pass, Playwright 56/56 + 51/51.
 - 2026-10-06 (Phase 31): tab graph thêm chế độ 星图 (Canvas 2D tự viết: lõi lưới, sứa theo thư mục gốc, cung hạt sáng, danh sách + sợi quạt, thẻ chi tiết; điện thoại dùng chip hai bên + bottom sheet). 关系图 giữ nguyên. Typecheck sạch, test web 32/32, build web OK, Playwright 56/56 trên vault thật (desktop/mid/phone/reduced-motion, chặn mọi request ghi).
@@ -1461,3 +1462,7 @@ Cập nhật lần cuối: 2026-12-17 (Phase 38 — dependency security upgrades
 - Production (M38.4): `84eb10a`, Docker Image CI run `49940528808` succeeded (`sha256:b221b462…`). Local validation: server typecheck clean; server 79 passed / 1 skipped (LFS). Before deploy, a disposable container from that digest (768 MB, 127.0.0.1 only on a port other than production's, copy of sample-vault, temp data): real multipart uploads of `会议 纪要（终稿）📎.pdf` and an ASCII name returned the right paths, showed up under those names on disk and in the file tree, downloaded byte-identical; unauthenticated upload 401; container and temp files removed. Compose pulled/recreated only WebObsidian; healthy, 0 restarts, running image = CI digest, no errors in the log, public site and unauthenticated API 401, compiled `routes/files.js` contains `defParamCharset`. Nothing was written to the production vault; its Git state (HEAD and the two pre-existing unrelated working-tree edits) was identical before and after the deploy.
 - Rollback: `docker tag webobsidian:rollback-pre-20261217b dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian` returns to `d2d92c4` (`sha256:6e0a50be…`, before M38.4). `webobsidian:rollback-pre-20261217` is still kept for going back to `32c9aba` (before Phase 38) with the same command. Index and settings formats unchanged.
 
+## Phase 39 — Galaxy-only graph and workspace star core (PRD 2.7 / FR-19, theo yêu cầu người dùng)
+- [x] M39.1 Remove the Pixi 关系图: `GraphView.tsx`, `graphScene.ts`, `graphFx.ts` and their tests, the mode switch, `graphMode`/`graphSettings` state and persistence, graph-only CSS and i18n strings, `pixi.js` / `d3-force` (+ types). Tab labelled 知识星图 / Galaxy. Test `workspace-home` (old saved graph keys ignored).
+- [x] M39.2 Star core in the cinematic layer (`cinematic.css`): still editor-area layer (core, corona, orbits, starfield; phone variant), transparent note surfaces over it, header filament, status-bar core, empty-launcher core with orbit (animation off for touch / ≤767px / reduced motion).
+- [~] M39.3 Typecheck + tests, browser checks, CI image, deploy, production checks, rollback.

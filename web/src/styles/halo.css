@@ -44,37 +44,12 @@
 .tab-scroll { position: relative; }
 .tab.active { animation: halo-fade var(--dur-micro) ease-out; }
 .tab.active::after { display: none; }
-/* Always-night graph: every readable surface is opaque, including labels drawn by Pixi. */
-.graph-view { color-scheme: dark; --bg-primary: #090c14; --bg-secondary: #111724; --bg-modifier-border: #2b3547; --bg-modifier-hover: #202c41; --text-normal: #edf1fa; --text-muted: #b3bfd5; --text-faint: #9baac3; --interactive-accent: #416ce0; --text-accent: #9fbcff; --text-accent-hover: #c2d5ff; background: #090c14; }
-.graph-canvas-wrap { background: radial-gradient(ellipse at 48% 45%, #151e3226, transparent 60%), #090c14; }
-.graph-node-search, .graph-panel, .graph-node-results, .graph-panel-open { background: #111724; color: #edf1fa; border-color: #2b3547; box-shadow: 0 12px 40px #0004; }
-.graph-hint { background: #090c14; color: #b3bfd5; padding: 4px 8px; border-radius: 6px; pointer-events: none; }
-.graph-folders { position: absolute; left: 16px; bottom: 42px; right: 16px; display: flex; gap: 6px; max-width: calc(100% - 32px); overflow-x: auto; padding: 4px 0; }
-.graph-folders button, .graph-detail button { border: 1px solid #334058; color: #dfe8fb; background: #141d2c; border-radius: 8px; padding: 6px 10px; cursor: pointer; white-space: nowrap; font: inherit; }
-.graph-folders button[aria-pressed=true] { background: #253754; border-color: #7095dc; }
-.graph-folders span { color: #b1c2df; margin-left: 6px; }
-.graph-detail { position: absolute; top: 56px; right: 16px; width: min(300px, calc(100% - 32px)); max-height: calc(100% - 150px); overflow: auto; padding: 18px; background: #121a29; color: #edf1fa; border: 1px solid #354159; border-radius: 16px; box-shadow: 0 20px 64px #0006; animation: halo-overlay var(--dur-std) var(--spring-smooth) both; font-size: 13px; line-height: 1.6; }
-.graph-detail-head { display: flex; align-items: start; gap: 10px; justify-content: space-between; }
-.graph-detail h3 { font-family: 'Mona Sans', var(--font-ui); font-size: 18px; margin: 0; overflow-wrap: anywhere; }
-.graph-detail h4 { font-size: 12px; color: #b9c7e0; margin: 18px 0 8px; }
-.graph-detail-path { color: #aabbd6; overflow-wrap: anywhere; font-size: 11px; }
-.graph-detail-tags { display: flex; gap: 4px; flex-wrap: wrap; }
-.graph-detail-links { display: grid; gap: 4px; margin-bottom: 16px; }
-.graph-detail-links button { text-align: left; white-space: normal; overflow-wrap: anywhere; }
-/* Deep-space starfield behind the Pixi scene (lib/graphFx.ts mountStarfield). */
-.graph-stars { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.graph-canvas-wrap::after { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(45% 40% at 50% 48%, rgb(94 231 255 / .07), transparent 70%), radial-gradient(40% 35% at 70% 30%, rgb(167 139 250 / .07), transparent 70%),
-    repeating-linear-gradient(to bottom, rgb(255 255 255 / .018) 0 1px, transparent 1px 3px); }
-@media (max-width: 768px) { .graph-detail { top: auto; bottom: 88px; max-height: 42%; padding: 14px; } .graph-hint { font-size: 10px; } }
 .motion-paused *, .motion-paused *::before, .motion-paused *::after { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important; }
-  :is(.modal-bg > .modal,.palette,.context-menu,.settings-modal,.share-dialog,.version-history,.folder-picker,.graph-detail), .halo-enter :is(.ribbon,.tab-bar,.sidebar-header) { animation: halo-fade 120ms ease-out both; transform: none; }
+  :is(.modal-bg > .modal,.palette,.context-menu,.settings-modal,.share-dialog,.version-history,.folder-picker), .halo-enter :is(.ribbon,.tab-bar,.sidebar-header) { animation: halo-fade 120ms ease-out both; transform: none; }
 }
 
-.graph-canvas-wrap canvas { transition: transform 160ms var(--spring-snappy); }
-@media (prefers-reduced-motion: reduce), (pointer: coarse) { .graph-canvas-wrap canvas { transform: none !important; transition: none; } }
 
 /* Sci-fi chrome for the Halo theme: neon tab indicator, cold-lit overlays, glowing ribbon. Reading surfaces stay calm. */
 .halo-theme { --sf-cyan: #0891b2; --sf-violet: #7c3aed; --sf-glow: rgb(8 145 178 / .22); --sf-line: rgb(8 145 178 / .18); }
@@ -84,8 +59,6 @@
 .halo-theme.theme-dark .ribbon :is(.active, [aria-pressed='true']) { color: var(--sf-cyan); filter: drop-shadow(0 0 6px var(--sf-glow)); }
 .halo-theme.theme-dark .login-card { box-shadow: 0 0 0 1px var(--sf-line), 0 0 80px -20px var(--sf-glow), var(--shadow); }
 .halo-theme ::selection { background: rgb(94 231 255 / .28); }
-.graph-folders button[aria-pressed=true] { box-shadow: 0 0 14px -2px rgb(94 231 255 / .45); border-color: #5ee7ff; }
-.graph-detail { box-shadow: 0 0 0 1px rgb(94 231 255 / .18), 0 0 60px -16px rgb(94 231 255 / .35), 0 20px 64px #0006; }
 
 /* Neural — neutral night, translucent chrome and restrained brass accents.
    It is independent of Halo: the writing surfaces never inherit its neon. */
@@ -132,7 +105,7 @@
 .neural-theme .nav-header { border-bottom: 1px solid var(--bg-modifier-border); margin-bottom: 6px; }
 .neural-theme .nav-title { color: var(--text-normal); letter-spacing: .02em; }
 .neural-theme .right-sidebar .nav-header { padding-top: 12px; padding-bottom: 12px; }
-.neural-theme :is(.section-head, .statusbar, .empty-launch-label, .graph-mode-switch button, .galaxy-kicker, .galaxy-title, .galaxy-sub) {
+.neural-theme :is(.section-head, .statusbar, .empty-launch-label, .galaxy-kicker, .galaxy-title, .galaxy-sub) {
   font-family: var(--font-mono);
 }
 .neural-theme .ribbon button.active { background: var(--bg-modifier-active); color: var(--text-accent); }
@@ -161,24 +134,9 @@
 .neural-theme .empty-launch-item { border: 1px solid transparent; }
 .neural-theme .empty-launch-item:hover { border-color: var(--bg-modifier-border); }
 
-/* A single chrome palette across both graph modes; folder colours carry data. */
+/* One chrome palette for the galaxy; folder colours carry data. */
 .neural-theme .galaxy { background: radial-gradient(ellipse at 50% 46%, rgb(255 255 255 / .035), transparent 65%), #080808; }
-.neural-theme :is(.graph-mode-switch, .galaxy .glass, .galaxy-card, .galaxy-back, .galaxy-results) { background: var(--neural-glass); }
-.neural-theme .graph-mode-switch button[aria-pressed=true] { color: var(--text-accent); background: var(--bg-modifier-active); }
-.neural-theme .graph-view {
-  --bg-primary: #080808; --bg-secondary: #141414; --bg-modifier-border: #2b2b2b;
-  --bg-modifier-hover: #242424; --text-normal: #e8e6e2; --text-muted: #b5b5b5; --text-faint: #919191;
-  --interactive-accent: #e5bd78; --text-accent: #e5bd78; --text-accent-hover: #f1cf96;
-  background: #080808;
-}
-.neural-theme .graph-canvas-wrap { background: #080808; }
-.neural-theme .graph-canvas-wrap::after { background: none; }
-.neural-theme :is(.graph-node-search, .graph-panel, .graph-node-results, .graph-panel-open, .graph-detail, .graph-folders button, .graph-detail button) {
-  background: #141414; color: var(--text-normal); border-color: var(--bg-modifier-border); box-shadow: var(--shadow);
-}
-.neural-theme .graph-folders button[aria-pressed=true] { background: var(--bg-modifier-active); border-color: var(--text-accent); box-shadow: none; }
-.neural-theme :is(.graph-detail-path, .graph-detail h4, .graph-folders span) { color: var(--text-muted); }
-.neural-theme .graph-hint { background: #080808; color: var(--text-muted); }
+.neural-theme :is(.galaxy .glass, .galaxy-card, .galaxy-back, .galaxy-results) { background: var(--neural-glass); }
 
 /* Writing and reading stay still and opaque, including embedded preview widgets. */
 .neural-theme :is(.cm-host, .markdown-preview) { background: var(--background-primary); }
