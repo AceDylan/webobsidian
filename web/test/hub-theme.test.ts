@@ -103,3 +103,13 @@ test("the Hub's starcore scene arrives as neural; only \"system\" joins it", () 
   assert.equal(theme.themePrefInHub('system', 'dark'), 'system');
   assert.equal(theme.themePrefInHub('system', null), 'system');
 });
+
+test('a light Hub turns Neural into Halo light; other explicit themes and a dark Hub do not', async () => {
+  const theme = await import('../src/lib/hubTheme.ts');
+  assert.equal(theme.themePrefInHub('neural', 'light'), 'halo-light');
+  assert.equal(theme.themePrefInHub('neural', 'dark'), 'neural');
+  assert.equal(theme.themePrefInHub('neural', null), 'neural');
+  for (const pref of ['system', 'halo-system', 'halo-light', 'halo-dark', 'obsidian-light', 'obsidian-dark']) {
+    assert.equal(theme.themePrefInHub(pref, 'light'), pref);
+  }
+});

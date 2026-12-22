@@ -8,7 +8,9 @@
 // redirect), kept for this tab; and by a message when it changes its theme later.
 // Framed, "system" then means the Hub's theme; an explicit theme still wins.
 // 'neural' is the Hub's 星核 (starcore) wallpaper scene: dark, in the Neural
-// black-and-gold theme (see themePrefInHub).
+// black-and-gold theme (see themePrefInHub). Under a light Hub (its daylight
+// starcore included) Neural, which only exists as a night theme, steps aside for
+// Halo's light one: the default theme must not leave a black frame in a light Hub.
 import { fromHub, isFramed } from './hub';
 
 export type HubTheme = 'dark' | 'light' | 'neural';
@@ -19,8 +21,9 @@ const PARAM = 'hub_theme';
 const asTheme = (value: unknown): HubTheme | null =>
   value === 'dark' || value === 'light' || value === 'neural' ? value : null;
 
-/** The theme setting to use under the Hub's theme: "system" joins the Neural scene; anything else stays. */
+/** The theme setting to use under the Hub's theme: "system" joins the Neural scene, Neural follows a light Hub into Halo light; an explicit light or dark theme stays. */
 export function themePrefInHub(pref: string, hub: HubTheme | null): string {
+  if (pref === 'neural' && hub === 'light') return 'halo-light';
   return pref === 'system' && hub === 'neural' ? 'neural' : pref;
 }
 

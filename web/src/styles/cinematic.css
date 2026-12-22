@@ -1,5 +1,5 @@
 /* Cinematic layer (PRD FR-16). Everything is scoped to .fx-cinematic, which App sets only for
-   Neural / Halo dark with ui.effects = cinematic and full motion. Writing and reading surfaces
+   Neural / Halo (its daylight palette is at the end of this file) with ui.effects = cinematic and full motion. Writing and reading surfaces
    stay opaque and still: only chrome loops, and the note pane wrapper animates once on change. */
 .fx-cinematic { --fx-core: 242 196 109; --fx-a: #f2c46d; --fx-b: #5ee7ff; --fx-hot: #fff3d6; --fx-glow: rgb(242 196 109 / .45); --fx-soft: rgb(242 196 109 / .14); --fx-line: rgb(242 196 109 / .26); }
 .fx-cinematic.halo-theme { --fx-core: 94 231 255; --fx-a: #5ee7ff; --fx-b: #a78bfa; --fx-hot: #e6fbff; --fx-glow: rgb(94 231 255 / .42); --fx-soft: rgb(94 231 255 / .12); --fx-line: rgb(94 231 255 / .24); }
@@ -241,3 +241,52 @@
 }
 @media (prefers-reduced-motion: reduce) { .fx-boot, .fx-warp, .fx-scan { display: none; } }
 @media print { .fx-boot, .fx-warp, .fx-scan { display: none !important; } }
+
+/* ---------------------------------------------------------------- daylight (Halo light, FR-20) */
+/* The same star core by day: ink on pearl instead of light on black. Only colours change, so the
+   touch / reduced-motion rules above keep deciding what moves. */
+.fx-cinematic.theme-light {
+  --fx-core: 14 116 144; --fx-a: #0891b2; --fx-b: #7c3aed; --fx-hot: #0e5f78;
+  --fx-glow: rgb(8 145 178 / .26); --fx-soft: rgb(8 145 178 / .1); --fx-line: rgb(14 116 144 / .24);
+}
+.fx-cinematic.theme-light .app { background: #eef2fb; }
+.fx-cinematic.theme-light .app::before { background:
+    radial-gradient(38% 34% at 14% 10%, rgb(125 190 255 / .34), transparent 70%),
+    radial-gradient(34% 32% at 88% 84%, rgb(103 214 235 / .26), transparent 70%),
+    radial-gradient(34% 26% at 62% 0%, rgb(167 139 250 / .3), transparent 70%); }
+.fx-cinematic.theme-light .app::after { background-image: linear-gradient(rgb(14 116 144 / .05) 1px, transparent 1px), linear-gradient(90deg, rgb(14 116 144 / .05) 1px, transparent 1px); }
+.fx-cinematic.theme-light :is(.ribbon, .sidebar, .right-sidebar, .tab-bar, .view-header) { background: rgb(248 250 255 / .66); }
+.fx-cinematic.theme-light .modal-bg { background: radial-gradient(ellipse 90% 70% at 50% 30%, rgb(214 222 242 / .5), rgb(190 201 228 / .72)); }
+.fx-cinematic.theme-light .tab.active { text-shadow: none; }
+.fx-cinematic.theme-light .tab.active::before { background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / .7) 50%, transparent 65%) 120% 0 / 250% 100% no-repeat, linear-gradient(180deg, var(--fx-soft), transparent 70%); }
+.fx-cinematic.theme-light .view-header .crumbs > span:last-child { text-shadow: none; }
+.fx-cinematic.theme-light .view-header::after { background: linear-gradient(90deg, transparent, rgb(var(--fx-core) / .14) 45%, rgb(var(--fx-core) / .5) 92%, rgb(124 58 237 / .6)); }
+.fx-cinematic.theme-light .editor-area::before { background:
+    radial-gradient(circle at 100% 0, #fff 0 12px, rgb(8 145 178 / .4) 15px, rgb(124 58 237 / .2) 40px, rgb(124 58 237 / .1) 110px, rgb(8 145 178 / .05) 240px, transparent 420px),
+    radial-gradient(circle at 100% 0, transparent 0 239px, rgb(var(--fx-core) / .2) 240px, transparent 241.5px),
+    radial-gradient(circle at 100% 0, transparent 0 419px, rgb(124 58 237 / .12) 420px, transparent 421.5px),
+    radial-gradient(60% 45% at 0 100%, rgb(103 214 235 / .12), transparent 70%); }
+.fx-cinematic.theme-light .editor-area::after { background:
+    repeating-conic-gradient(from 180deg at 100% 0, rgb(var(--fx-core) / .08) 0deg .7deg, transparent .7deg 6.5deg),
+    radial-gradient(1px 1px at 22px 34px, rgb(60 78 140 / .4), transparent),
+    radial-gradient(1px 1px at 131px 87px, rgb(60 78 140 / .28), transparent),
+    radial-gradient(1.5px 1.5px at 203px 191px, rgb(var(--fx-core) / .5), transparent),
+    radial-gradient(1px 1px at 61px 233px, rgb(60 78 140 / .24), transparent),
+    radial-gradient(1px 1px at 251px 21px, rgb(124 58 237 / .35), transparent);
+  background-size: 100% 100%, 280px 280px, 280px 280px, 280px 280px, 280px 280px, 280px 280px; }
+/* The title card and the warp flash, in the same daylight. */
+.fx-cinematic.theme-light .fx-boot { color: #155e75; }
+.fx-cinematic.theme-light .fx-boot-shutter { background: radial-gradient(ellipse 80% 120% at 50% 100%, #ffffff, #e6ecfa 70%); }
+.fx-cinematic.theme-light .fx-boot-title { color: #164e63; }
+.fx-cinematic.theme-light .fx-boot-meta { color: #4b5b73; }
+.fx-cinematic.theme-light .fx-boot-bar { background: rgb(14 116 144 / .14); }
+.fx-cinematic.theme-light .fx-warp { background: radial-gradient(ellipse 60% 50% at 50% 50%, rgb(255 255 255 / .8), var(--fx-soft) 45%, transparent 75%); }
+@media (max-width: 767px) {
+  .fx-cinematic.theme-light .editor-area::before { background:
+    radial-gradient(circle at 100% 0, #fff 0 8px, rgb(8 145 178 / .34) 10px, rgb(124 58 237 / .16) 30px, rgb(124 58 237 / .06) 90px, transparent 220px),
+    radial-gradient(circle at 100% 0, transparent 0 149px, rgb(var(--fx-core) / .16) 150px, transparent 151.5px),
+    radial-gradient(60% 45% at 0 100%, rgb(103 214 235 / .1), transparent 70%); }
+}
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  .fx-cinematic.theme-light :is(.ribbon, .sidebar, .right-sidebar, .tab-bar, .view-header) { background: #f4f7fd; }
+}

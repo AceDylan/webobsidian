@@ -946,7 +946,7 @@ body.wo-col-resizing .sidebar, body.wo-col-resizing .right-sidebar { transition:
 .btn.danger { background: #d6453d; color: #fff; }
 
 /* Login */
-.login-screen { height: 100%; display: grid; place-items: center; background: var(--bg-secondary); }
+.login-screen { height: 100%; display: grid; place-items: center; background: var(--bg-secondary); color: var(--text-normal); }
 .login-card { width: 360px; background: var(--bg-primary); border: 1px solid var(--bg-modifier-border);
   border-radius: 12px; padding: 36px 32px; text-align: center; box-shadow: var(--shadow); }
 .login-card .logo { color: var(--interactive-accent); display: flex; justify-content: center; margin-bottom: 8px; }

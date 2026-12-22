@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cinematicOn, shouldBoot, decode, vaultTelemetry, BOOT_EVERY } from '../src/lib/cinematic';
 
-test('the layer needs a dark Neural/Halo theme, cinematic effects and full motion', () => {
+test('the layer needs a Neural/Halo theme (Halo by day too), cinematic effects and full motion', () => {
   assert.equal(cinematicOn('theme-dark neural-theme', 'cinematic', false), true);
   assert.equal(cinematicOn('theme-dark halo-theme', 'cinematic', false), true);
-  assert.equal(cinematicOn('theme-light halo-theme', 'cinematic', false), false);
+  assert.equal(cinematicOn('theme-light halo-theme', 'cinematic', false), true);
+  assert.equal(cinematicOn('theme-light', 'cinematic', false), false);
   assert.equal(cinematicOn('theme-dark', 'cinematic', false), false);
   assert.equal(cinematicOn('theme-dark neural-theme', 'calm', false), false);
   assert.equal(cinematicOn('theme-dark neural-theme', 'cinematic', true), false);

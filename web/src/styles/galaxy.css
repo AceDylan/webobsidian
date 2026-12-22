@@ -1,4 +1,5 @@
-/* Graph tab: the galaxy scene (PRD 2.0; the Pixi 关系图 was removed in 2.7). Always night. */
+/* Graph tab: the galaxy scene (PRD 2.0; the Pixi 关系图 was removed in 2.7). Painted as night; light
+   Halo shows it by day (end of this file). */
 .graph-tab { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; }
 
 /* Glass: one recipe for every floating surface of the galaxy. */
@@ -182,3 +183,9 @@ h4.galaxy-kicker { margin: 18px 0 8px; }
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
   .galaxy.is-branch .galaxy-card.on, .galaxy-telemetry i { animation: none; }
 }
+
+/* Daylight (Halo light, FR-20): the whole scene is inverted and its hues turned back, so black space
+   becomes pearl and every glow becomes ink of the same colour — one palette to maintain, not two.
+   Pictures inside a note preview are inverted a second time and so look as they are. */
+.halo-theme.theme-light .galaxy { filter: invert(1) hue-rotate(180deg); }
+.halo-theme.theme-light .galaxy .galaxy-content :is(img, video, iframe) { filter: invert(1) hue-rotate(180deg); }

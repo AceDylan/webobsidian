@@ -6,9 +6,9 @@ import type { TreeNode } from './api';
 
 export type Effects = 'cinematic' | 'calm';
 
-/** Themes dark enough to carry the layer: Neural and Halo's night. */
+/** Themes that carry the layer: Neural, and Halo by night and by day (daylight palette in cinematic.css). */
 export function cinematicOn(themeClass: string, effects: Effects, reduced: boolean): boolean {
-  return effects === 'cinematic' && !reduced && themeClass.includes('theme-dark') && /\b(neural|halo)-theme\b/.test(themeClass);
+  return effects === 'cinematic' && !reduced && /\b(neural|halo)-theme\b/.test(themeClass);
 }
 
 export const BOOT_KEY = 'webobsidian.bootAt';

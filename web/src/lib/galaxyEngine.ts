@@ -548,6 +548,14 @@ export class GalaxyEngine {
     if (R < 1) return;
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
+    if (this.canvas.closest('.halo-theme.theme-light')) {
+      // Daylight: the finished scene is inverted (galaxy.css), so a dark body here is a pearl one on screen.
+      const day = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, R);
+      day.addColorStop(0, '#010103'); day.addColorStop(0.7, '#04070d'); day.addColorStop(1, '#0b3440');
+      ctx.fillStyle = day; ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, TAU); ctx.fill();
+      ctx.lineWidth = 1.6; ctx.strokeStyle = '#5ee7ff'; ctx.stroke();
+      return;
+    }
     const base = ctx.createRadialGradient(c.x - R * 0.2, c.y - R * 0.25, 0, c.x, c.y, R);
     base.addColorStop(0, '#ffffff'); base.addColorStop(0.4, '#fff0c6'); base.addColorStop(0.78, '#ffc76a'); base.addColorStop(1, '#ff9334');
     ctx.save();
