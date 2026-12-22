@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-20 (Phase 39 — galaxy-only graph tab, workspace star core)
+Cập nhật lần cuối: 2026-12-22 (Phase 43 — Hub light ring lands on the core)
 
 ---
 
@@ -1501,3 +1501,9 @@ Cập nhật lần cuối: 2026-12-20 (Phase 39 — galaxy-only graph tab, works
 - Tests: galaxy tests 11/11 locally; no local typecheck or full web suite this time.
 - Production: `c858119`, Docker Image CI run `50972349385` succeeded (`sha256:38f8fe4e…`). Only WebObsidian was recreated: healthy, 0 restarts, `/healthz` 200, `/api/files` 401 unauthenticated. In the real Hub the light galaxy was checked at 1440×900, 771×835 and 390×844 with no page errors; the dark galaxy at 1440×900 looks the same as before.
 - Rollback: `docker tag webobsidian:rollback-pre-20261222c dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian` returns to `b68c492` (`sha256:86d766ae…`). Index and settings formats unchanged.
+
+## Phase 43 — The Hub's light ring lands on the core (PRD 2.11 / FR-23, theo yêu cầu người dùng)
+- [x] M43.1 `hubBeacon.ts` answers the Hub's `beacon` question from the galaxy's layout (test `hub-beacon`).
+- [x] M43.2 The entrance flash grows from the core; a hidden frame keeps its layout.
+- [~] M43.3 CI image, deploy, production checks, rollback.
+- Tests: web typecheck clean, web 97/97. In a local Hub with this app on a copy of sample-vault the ring's centre and the core differ by at most 1px at 1440×900, 771×835 and 390×844.

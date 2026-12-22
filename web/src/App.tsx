@@ -21,6 +21,7 @@ import { reenterThroughHub, rememberHub, setHubSession, isFramed } from './lib/h
 import { onHubOpenNote } from './lib/hubNote';
 import { hubBridge, openNoteForHub } from './lib/hubBridge';
 import { onHubEnter } from './lib/haloMotion';
+import { answerHubBeacon } from './lib/hubBeacon';
 import { useHubTheme, usePrefersDark } from './lib/usePrefersDark';
 import { themePrefInHub } from './lib/hubTheme';
 import CinematicLayer, { useReducedMotion } from './components/CinematicLayer';
@@ -79,6 +80,8 @@ export default function App() {
     });
     return () => { document.removeEventListener('visibilitychange', pause); stop(); };
   }, []);
+
+  useEffect(() => answerHubBeacon(() => useStore.getState().activePath === GRAPH_PATH), []);
 
   useEffect(() => {
     let leaving = false;

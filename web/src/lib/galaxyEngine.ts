@@ -251,6 +251,13 @@ export class GalaxyEngine {
     return h ? { x: h.x, y: h.y } : null;
   }
 
+  /** Where the core settles and how far its HUD ring reaches, in viewport pixels; null until laid out at the canvas's present size. */
+  corePoint(): Point & { r: number } | null {
+    const b = this.canvas.getBoundingClientRect(), c = this.target?.core;
+    if (!c || !b.width || Math.abs(b.width - this.w) > 1 || Math.abs(b.height - this.h) > 1) return null;
+    return { x: b.left + c.x, y: b.top + c.y, r: this.hudR(c.r * 0.5) };
+  }
+
   private relayout() {
     const n = this.hubs.length;
     const { mode, sel, panelW, sheetH } = this.state;
@@ -260,6 +267,7 @@ export class GalaxyEngine {
       : galaxyScene(n, this.w - panelW, this.h, this.phone); // panelW = the legend in the overview
     const warping = this.warp >= 0;
     if ((this.first || this.still) && !warping) this.snap();
+    else if (!n) Object.assign(this.core, this.target.core); // nothing drawn around it yet: no need to glide
     // Under the boot title card the warp waits for its reveal (CinematicLayer fires wo-fx-reveal).
     if (!document.querySelector('.fx-boot')) this.startWarp();
     this.first = false;
@@ -288,6 +296,8 @@ export class GalaxyEngine {
 
   private resize() {
     const r = this.canvas.getBoundingClientRect();
+    // Hidden (the Hub shows another tab): keep the layout, or the core would glide back into place on return.
+    if (this.target && (!r.width || !r.height)) return;
     this.w = Math.max(1, r.width); this.h = Math.max(1, r.height);
     this.phone = this.w <= 768;
     this.dpr = Math.min(window.devicePixelRatio || 1, this.phone ? 1.5 : 2);
@@ -454,6 +464,8 @@ export class GalaxyEngine {
 
   /** Body radius of the star: the rest of the core (disk, corona) reaches out to ~2.6×. */
   private bodyR() { return this.core.r * 0.5; }
+  /** Radius of the dashed HUD ring around a body of radius `R`. */
+  private hudR(R: number) { return R * (this.phone ? 2.7 : 3.1); }
 
   /** Where a conduit leaves the core towards `to`: just outside the disk's inner glow. */
   private edge(to: Point): Point {
@@ -635,7 +647,7 @@ export class GalaxyEngine {
     }
 
     // HUD: a slowly turning dashed ring with counter-rotating arc brackets and ticks
-    const H = R * (this.phone ? 2.7 : 3.1), branch = this.state.mode === 'branch';
+    const H = this.hudR(R), branch = this.state.mode === 'branch';
     ctx.globalAlpha = branch ? 0.5 : 1;
     ctx.lineWidth = 1;
     ctx.strokeStyle = rgba(P.hud[0], P.day ? 0.3 : 0.2);

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { useStore } from '../lib/store';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useStore, GRAPH_PATH } from '../lib/store';
 import { isFramed } from '../lib/hub';
 import { onHubEnter } from '../lib/haloMotion';
+import { coreSpot, type CoreSpot } from '../lib/hubBeacon';
 import { BOOT_KEY, decode, shouldBoot, vaultTelemetry } from '../lib/cinematic';
 import { t } from '../lib/i18n';
 
@@ -19,6 +20,8 @@ export function useReducedMotion(): boolean {
 }
 
 const TITLE = 'NEURAL · VAULT';
+const WARP_WAIT_MS = 100;
+const galaxyOpen = () => useStore.getState().activePath === GRAPH_PATH;
 
 /**
  * The cinematic layer (PRD FR-16): boot title card, Hub warp flash and the scan that
@@ -28,7 +31,7 @@ const TITLE = 'NEURAL · VAULT';
  */
 export default function CinematicLayer({ on, ready }: { on: boolean; ready: boolean }) {
   const [boot, setBoot] = useState<'play' | 'skip' | null>(null);
-  const [warp, setWarp] = useState(0);
+  const [warp, setWarp] = useState<{ n: number; at: CoreSpot | null } | null>(null);
   const [scan, setScan] = useState<{ n: number; box: { top: number; left: number; width: number; height: number } } | null>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   const decided = useRef(false);
@@ -79,14 +82,20 @@ export default function CinematicLayer({ on, ready }: { on: boolean; ready: bool
     };
   }, [boot]);
 
-  // The Hub switched to this tab: a short warp flash instead of the full title card.
+  // The Hub switched to this tab: a short warp flash instead of the full title card. It grows from the
+  // galaxy's core when one is on screen, where the Hub's own ring lands.
   useEffect(() => {
     if (!on) return;
-    return onHubEnter(() => { if (!document.hidden) setWarp((n) => n + 1); });
+    let closed = false;
+    const stop = onHubEnter(() => {
+      if (document.hidden) return;
+      void coreSpot(WARP_WAIT_MS, galaxyOpen).then((at) => { if (!closed) setWarp((w) => ({ n: (w?.n ?? 0) + 1, at })); });
+    });
+    return () => { closed = true; stop(); };
   }, [on]);
   useEffect(() => {
     if (!warp) return;
-    const id = window.setTimeout(() => setWarp(0), 900);
+    const id = window.setTimeout(() => setWarp(null), 900);
     return () => window.clearTimeout(id);
   }, [warp]);
 
@@ -131,7 +140,10 @@ export default function CinematicLayer({ on, ready }: { on: boolean; ready: bool
           <i className="fx-corner is-tl" /><i className="fx-corner is-tr" /><i className="fx-corner is-bl" /><i className="fx-corner is-br" />
         </div>
       )}
-      {warp > 0 && <div key={warp} className="fx-warp" aria-hidden="true" />}
+      {warp && (
+        <div key={warp.n} className={`fx-warp${warp.at ? ' is-core' : ''}`} aria-hidden="true"
+          style={warp.at ? ({ '--wx': `${warp.at.x}px`, '--wy': `${warp.at.y}px`, '--wr': `${Math.max(180, warp.at.r * 2.6)}px` } as CSSProperties) : undefined} />
+      )}
       {scan && (
         <div key={scan.n} className="fx-scan" aria-hidden="true" style={scan.box}>
           <i />

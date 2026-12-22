@@ -1,7 +1,8 @@
 # PRD — WebObsidian
 
 > Product Requirements Document
-> Phiên bản: 2.10 · Cập nhật: 2026-12-22 · Trạng thái: Draft
+> Phiên bản: 2.11 · Cập nhật: 2026-12-22 · Trạng thái: Draft
+> Changelog 2.11 (theo yêu cầu người dùng — "圆心没对齐中间这个星核"): see **FR-23**. The Hub's light ring and the app's own entrance flash are centred on the galaxy's core.
 > Changelog 2.10 (theo yêu cầu người dùng — "优化相关服务的浅色展示"): see **FR-22**. Halo light takes the porcelain palette shared by the Hub, chat, monitor and gateway.
 > Changelog 2.9 (theo yêu cầu người dùng — "笔记的知识星图需要优化"): see **FR-21**. The daylight galaxy is no longer the night scene inverted: it has its own palette for the star, planets, conduits, folder colours and glass.
 > Changelog 2.8 (theo yêu cầu người dùng — "当 hub 是浅色的时候，跳转对应相关服务应该是浅色"): see **FR-20**. Inside a light Hub the Neural default steps aside for Halo light, and the cinematic star core plus the galaxy get a daylight palette.
@@ -686,3 +687,9 @@ GET    /api/v1/tags
 - Reading and writing surfaces are plain white: no grid, no ray fan, no star specks behind the text; one faint glow stays in the top-right corner.
 - The galaxy keeps its geometry and motion; the core, disk, rays and HUD use one blue–indigo family (`DAY` in `galaxyPalette.ts`), so the folder colours are the only other hues.
 - Dark themes, Neural and both Obsidian themes are unchanged.
+
+## FR-23 — The Hub's light ring lands on the core (2026-12-22, PRD 2.11)
+- The core is left of the frame's middle whenever the legend or a folder's panels are open, so a ring centred on the frame missed it. The Hub asks `{source:'hub', type:'beacon', id, wait}`; the answer is `{source:'webobsidian', type:'beacon', id, x, y, r}` (core centre and dashed HUD ring radius, CSS px inside the frame) or `{…, none:true}` when no galaxy is on screen (a note or folder is open). Only the framing Hub's origin is answered.
+- `wait` (≤ 1500 ms) covers a frame that was just shown or a galaxy still mounting; a place counts once it held for two looks. With a note open the answer is immediate.
+- The entrance flash (`.fx-warp`) grows from the same point; without a galaxy it stays in the middle of the frame.
+- A hidden frame keeps its last layout, so on return the core is already in place instead of gliding there.

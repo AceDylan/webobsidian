@@ -71,6 +71,8 @@ Unknown message types are ignored on both sides, so every addition below is back
 | WO → Hub | `{source:'webobsidian', type:'open-note', id, ok, reason?, holding?}` | `ok:true` only when the frame now shows `path`. Otherwise `reason` is `save-blocked` (the current note's edits cannot be saved: the frame stays on `holding` and keeps them), `not-found`, `invalid` (bad path) or `error` |
 | Hub → WO | `{source:'hub', type:'flush', id}` | save unsaved edits now (send before replacing or locking the frame) |
 | WO → Hub | `{source:'webobsidian', type:'flush', id, ok, dirty}` | `ok:true` when nothing is unsaved afterwards (also when nothing was) |
+| Hub → WO | `{source:'hub', type:'beacon', id, wait}` | where should the Hub's light ring land? `wait` = ms the app may take to lay the galaxy out (≤ 1500) |
+| WO → Hub | `{source:'webobsidian', type:'beacon', id, x, y, r}` | the galaxy core's centre and HUD ring radius in frame px; `{…, none:true}` when no galaxy is on screen |
 
 If the requested note was moved or deleted, the frame returns `not-found`, even if a note
 with the same basename exists in another folder. The current tab and its draft stay in place.

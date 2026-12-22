@@ -6,6 +6,7 @@ import Preview from './Preview';
 import { keyLabels, LOCALE, t } from '../lib/i18n';
 import { deliverScreenshot } from '../lib/canvasShot';
 import { GalaxyEngine } from '../lib/galaxyEngine';
+import { provideCore } from '../lib/hubBeacon';
 import { buildGalaxy, countChars, dayColor, formatSize, OTHER_KEY, ROOT_KEY, type GalaxyFolder, type GalaxyNote, type RawGraph } from '../lib/galaxyModel';
 
 const ROW_H = 52; // fixed row height: the engine maps scrollTop to visible rows without measuring all
@@ -85,7 +86,8 @@ export default function GalaxyView() {
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    // No size = the frame is hidden: keep the last one, so nothing has to move when it shows again.
+    const measure = () => { if (el.clientWidth && el.clientHeight) setSize({ w: el.clientWidth, h: el.clientHeight }); };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -116,6 +118,13 @@ export default function GalaxyView() {
     engineRef.current?.setState({ mode: branch ? 'branch' : 'galaxy', sel: branch ? sel : null, active, panelW, sheetH });
   }, [branch, sel, active, panelW, sheetH]);
   useEffect(() => { engineRef.current?.setPaused(paused); }, [paused]);
+  // The Hub's light ring lands on the core. Until the panels are laid out for the present size there is no answer.
+  const laidOut = useRef(size);
+  useEffect(() => { laidOut.current = size; }, [size]);
+  useEffect(() => provideCore(() => {
+    const el = wrapRef.current, s = laidOut.current;
+    return el && s.w > 0 && el.clientWidth === s.w && el.clientHeight === s.h ? engineRef.current?.corePoint() ?? null : null;
+  }), []);
 
   // Ctrl/⌘K jumps to the search box while the galaxy is on screen (the editor keeps its own ⌘K).
   useEffect(() => {

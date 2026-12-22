@@ -52,6 +52,8 @@
 .fx-warp::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; top: 0;
   background: linear-gradient(90deg, transparent, var(--fx-a), var(--fx-hot), var(--fx-a), transparent); box-shadow: 0 0 24px 6px var(--fx-glow);
   animation: fx-sweep-y 640ms cubic-bezier(.4,0,.2,1) forwards; }
+/* A galaxy is on screen: the flash is a circle around its core (--wx/--wy, reach --wr), not the middle of the frame. */
+.fx-warp.is-core { transform-origin: var(--wx) var(--wy); background: radial-gradient(circle var(--wr) at var(--wx) var(--wy), rgb(255 244 220 / .5), var(--fx-soft) 60%, transparent); }
 @keyframes fx-warp { 0% { opacity: 1; transform: scale(.6); } 100% { opacity: 0; transform: scale(1.6); } }
 @keyframes fx-sweep-y { from { top: 0; } to { top: 100%; } }
 
@@ -270,6 +272,7 @@
 .fx-cinematic.theme-light .fx-boot-meta { color: #4b5b73; }
 .fx-cinematic.theme-light .fx-boot-bar { background: rgb(47 91 224 / .14); }
 .fx-cinematic.theme-light .fx-warp { background: radial-gradient(ellipse 60% 50% at 50% 50%, rgb(255 255 255 / .8), var(--fx-soft) 45%, transparent 75%); }
+.fx-cinematic.theme-light .fx-warp.is-core { background: radial-gradient(circle var(--wr) at var(--wx) var(--wy), rgb(255 255 255 / .8), var(--fx-soft) 60%, transparent); }
 @media (max-width: 767px) {
   .fx-cinematic.theme-light .editor-area::before { background: radial-gradient(circle at 100% 0, rgb(79 123 240 / .12) 0, rgb(106 91 232 / .05) 80px, transparent 200px); }
 }
