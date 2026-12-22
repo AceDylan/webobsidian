@@ -1484,3 +1484,9 @@ Cập nhật lần cuối: 2026-12-20 (Phase 39 — galaxy-only graph tab, works
 - Local validation: typecheck server + web clean; web 92/92. Browser on a copy of sample-vault inside a stand-in Hub page at 1440×900, 771×835 and 390×844: Neural shows as Halo light under a light Hub, `postMessage` to neural brings the black-and-gold theme back without a reload, no page errors.
 - Production: `c248d99`, Docker Image CI run `50953109665` succeeded (`sha256:32a66010…`). Only WebObsidian was recreated: healthy, 0 restarts, `/api/files` 401 unauthenticated, served CSS has the daylight rules. In the real Hub (light → dark → light) the frame went Halo light → Neural → Halo light.
 - Rollback: `docker tag webobsidian:rollback-pre-20261222 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian` returns to `4dc21ca` (`sha256:c31a872b…`). Index and settings formats unchanged.
+
+## Phase 41 — A galaxy drawn for daylight (PRD 2.9 / FR-21, theo yêu cầu người dùng)
+- [x] M41.1 `galaxyPalette.ts` (NIGHT / DAY); `galaxyEngine.ts` and `galaxyPlanets.ts` take colours and blend mode from it; pearl star body; the inversion filter is gone.
+- [x] M41.2 `dayColor` for folder colours (test `galaxy-model`); `GalaxyView` follows the theme class and hands both to the engine.
+- [x] M41.3 `galaxy.css` greys, lines and glass become `--gx-*` variables with a daylight set; search box width with a folder open.
+- [ ] M41.4 Typecheck + tests, browser checks, CI image, deploy, production checks, rollback.

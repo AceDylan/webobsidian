@@ -36,6 +36,14 @@ export const MAX_HUBS = 18;
 /** Muted spectrum that sits on ink black: ion blue → teal → green → amber → rose → violet. */
 export const PALETTE = ['#9db7ff', '#7fd6c2', '#a6e3a1', '#f2c46d', '#f4a27f', '#f5a3c7', '#c3a6ff', '#7dd8f0', '#e3d58a', '#b8c4d9'];
 const ROOT_COLOR = '#d4d8e2';
+const OTHER_COLOR = '#b8c4d9';
+
+/** The same hues as ink on pearl (Halo light, FR-21), dark enough to read as a dot or a line. */
+const DAY_INK: Record<string, string> = {
+  '#9db7ff': '#4a6cf0', '#7fd6c2': '#0d9e8c', '#a6e3a1': '#3f9e4d', '#f2c46d': '#bd7a0a', '#f4a27f': '#e0673a',
+  '#f5a3c7': '#db4c8c', '#c3a6ff': '#8557ea', '#7dd8f0': '#0891b2', '#e3d58a': '#a88a16', [OTHER_COLOR]: '#5480b8', [ROOT_COLOR]: '#6f7fae',
+};
+export const dayColor = (color: string) => DAY_INK[color] ?? color;
 
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 
@@ -108,7 +116,7 @@ export function buildGalaxy(raw: RawGraph, tree: TreeNode | null, maxHubs = MAX_
     const merged = rest.flatMap(f => f.notes).sort((x, y) => y.mtime - x.mtime);
     for (const n of merged) n.folder = OTHER_KEY;
     folders = [...folders.slice(0, maxHubs - 1), {
-      key: OTHER_KEY, name: OTHER_KEY, color: '#b8c4d9', notes: merged,
+      key: OTHER_KEY, name: OTHER_KEY, color: OTHER_COLOR, notes: merged,
       updated: merged[0]?.mtime ?? 0, members: rest.map(f => f.name),
     }];
   }

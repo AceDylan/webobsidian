@@ -1,7 +1,8 @@
 # PRD — WebObsidian
 
 > Product Requirements Document
-> Phiên bản: 2.8 · Cập nhật: 2026-12-22 · Trạng thái: Draft
+> Phiên bản: 2.9 · Cập nhật: 2026-12-22 · Trạng thái: Draft
+> Changelog 2.9 (theo yêu cầu người dùng — "笔记的知识星图需要优化"): see **FR-21**. The daylight galaxy is no longer the night scene inverted: it has its own palette for the star, planets, conduits, folder colours and glass.
 > Changelog 2.8 (theo yêu cầu người dùng — "当 hub 是浅色的时候，跳转对应相关服务应该是浅色"): see **FR-20**. Inside a light Hub the Neural default steps aside for Halo light, and the cinematic star core plus the galaxy get a daylight palette.
 > Changelog 2.7 (theo yêu cầu người dùng — "webobsidian 的关系图太丑了，看下是否要去掉；整体 UI 看看能否增加星核特效"): see **FR-19**. (1) The Pixi 「关系图」 is removed: the graph tab is only the 星图 galaxy, which already draws real wikilinks (mutual in gold) and folder→note navigation, and the right sidebar keeps backlinks/outgoing links per note. `graphMode` / `graphSettings` are no longer persisted (old saved values are ignored); `pixi.js` and `d3-force` leave the web bundle. The tab is labelled 「知识星图 / Galaxy」. (2) Star core across the workspace under the FR-16 cinematic layer: a static star just past the note area's top-right corner with corona rays, two orbit arcs and a sparse starfield; a light filament along the view header; the status-bar dot becomes a small star core; the empty launcher shows the core with a tilted orbit. Relaxes FR-15's "no new backgrounds in editor/reading" for a still, non-animated layer only; text, selection and widgets are unchanged.
 > Changelog 2.6 (theo yêu cầu người dùng — gộp nhánh `dot/vault-safety-and-navigation-20261210`): see **FR-18**. (1) Nothing replaces a note by accident: Agent `PUT` without `expectedVersion` is create-only (409 when the path exists), history restore / copy / move / daily note / new note never overwrite, a missing vault folder stops startup instead of being created. (2) Renaming a Markdown note previews the notes that link to it and can update unambiguous wikilinks; open tabs, drafts and the split pane follow the new path. (3) Git sync only touches a vault that is the repository root on the configured branch. (4) Navigation: outline items, `[[note#heading]]` and `[[note#^block]]` jump in all three modes; search fields combine with AND and tags match exactly; the Hub opens the exact path only. (5) Phone: version history and settings are really full screen again, modal text follows the light theme.
@@ -669,4 +670,12 @@ GET    /api/v1/tags
 
 - Inside Bookmark Hub, saved `ui.theme = neural` shows as Halo light while the Hub is light, and as Neural again when the Hub turns dark, without a reload. The saved setting is not written. Explicit Obsidian / Halo light or dark choices still win, and outside the Hub nothing changes. This narrows FR-15's "dark regardless of Hub theme".
 - The cinematic layer (FR-16, FR-19) also runs in Halo light with its own palette: pearl background, teal / violet ink instead of glow. Same layers, same motion limits for touch, phones and reduced motion. Obsidian light and `calm` still show none of it.
-- The galaxy follows Halo light by inverting the finished scene and turning its hues back (one palette to maintain); pictures in a note preview keep their own colours.
+- (Superseded by FR-21.) The galaxy follows Halo light by inverting the finished scene and turning its hues back (one palette to maintain); pictures in a note preview keep their own colours.
+
+## FR-21 — A galaxy drawn for daylight (2026-12-22, PRD 2.9)
+
+- Inverting the night scene turned light streaks into black scratches, the warm corona into a brown smudge and every surface grey, and the filter blurred text. Halo light now draws the scene with `DAY` from `galaxyPalette.ts`; Neural / Halo dark use `NIGHT`, whose values are the previous ones.
+- By day layers are painted as ink (no additive blending): a pearl star with an iridescent limb, a teal → indigo → violet → pink disk, few and pale streaks without heads, planets as coloured marbles whose far side is a tint and never black, a soft coloured shadow under each.
+- Folder colours keep their hue but are darkened for a light ground (`dayColor`), in the canvas and in the DOM alike. Cards, legend, note list and note card are white glass with navy text through `--gx-*` variables in `galaxy.css`.
+- The scene follows a theme change at once (ribbon toggle, Hub) and Copy screenshot uses the matching backdrop.
+- With a folder open the search box takes the room of the hidden readout (all themes); it used to shrink until its text was cut.

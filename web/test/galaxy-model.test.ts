@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BRANCH_REACH, branchScene, buildGalaxy, countChars, excerpt, folderColors, formatSize, galaxyScene, OTHER_KEY, PALETTE, ROOT_KEY, type RawGraph } from '../src/lib/galaxyModel';
+import { BRANCH_REACH, branchScene, buildGalaxy, countChars, dayColor, excerpt, folderColors, formatSize, galaxyScene, OTHER_KEY, PALETTE, ROOT_KEY, type RawGraph } from '../src/lib/galaxyModel';
 import type { TreeNode } from '../src/lib/api';
 
 const file = (path: string, size = 100, mtime = 1): TreeNode => ({ name: path.split('/').pop()!, path, type: 'file', size, mtime });
@@ -91,4 +91,19 @@ test('character count follows Chinese reading: CJK characters plus Latin words',
   assert.equal(excerpt('---\na: 1\n---\n# Head\nSee [[Note|别名]] and **bold**'), 'Head See 别名 and bold');
   assert.equal(formatSize(512), '512 B');
   assert.equal(formatSize(2048), '2.0 KB');
+});
+
+test('daylight folder colours: every scene colour has its own ink, readable on pearl', () => {
+  const g = buildGalaxy({ nodes: [{ id: 'a.md', label: 'a' }], edges: [] } as unknown as RawGraph, []);
+  const night = [...PALETTE, ...g.folders.map((f) => f.color)];
+  const lum = (hex: string) => {
+    const [r, gr, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * gr + 0.0722 * b;
+  };
+  const inks = night.map(dayColor);
+  for (const [i, ink] of inks.entries()) {
+    assert.notEqual(ink, night[i], night[i]);
+    assert.ok((lum('#f3f6fe') + 0.05) / (lum(ink) + 0.05) > 3, `${ink} is too pale`);
+  }
+  assert.equal(new Set(inks.slice(0, PALETTE.length)).size, PALETTE.length);
 });

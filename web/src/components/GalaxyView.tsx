@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
 import Icon from './Icon';
@@ -6,12 +6,11 @@ import Preview from './Preview';
 import { keyLabels, LOCALE, t } from '../lib/i18n';
 import { deliverScreenshot } from '../lib/canvasShot';
 import { GalaxyEngine } from '../lib/galaxyEngine';
-import { buildGalaxy, countChars, formatSize, OTHER_KEY, ROOT_KEY, type GalaxyFolder, type GalaxyNote, type RawGraph } from '../lib/galaxyModel';
+import { buildGalaxy, countChars, dayColor, formatSize, OTHER_KEY, ROOT_KEY, type GalaxyFolder, type GalaxyNote, type RawGraph } from '../lib/galaxyModel';
 
 const ROW_H = 52; // fixed row height: the engine maps scrollTop to visible rows without measuring all
 const MAX_ROWS = 400;
 const LIST_W = 330, DETAIL_W = 380, LEGEND_W = 186, GAP = 16;
-const BG = '#050507';
 
 /** "NOTE · 笔记": English kicker, plus the Chinese word on a Chinese browser. */
 const kicker = (en: string, key: string) => (LOCALE === 'zh' ? `${en} · ${t(key)}` : en);
@@ -52,9 +51,11 @@ export default function GalaxyView() {
   const [active, setActive] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [paused, setPaused] = useState(false);
+  const [daylight, setDaylight] = useState(false);
   const [detail, setDetail] = useState<{ id: string; chars: number; bytes: number; content: string } | { id: string; error: true } | null>(null);
 
-  const galaxy = useMemo(() => (raw ? buildGalaxy(raw, tree) : null), [raw, tree]);
+  const built = useMemo(() => (raw ? buildGalaxy(raw, tree) : null), [raw, tree]);
+  const galaxy = useMemo(() => (built && daylight ? { ...built, folders: built.folders.map((f) => ({ ...f, color: dayColor(f.color) })) } : built), [built, daylight]);
   const folder = galaxy?.folders.find((f) => f.key === sel) ?? null;
   const branch = !!folder;
   const note = active ? galaxy?.notes.get(active) ?? null : null;
@@ -67,6 +68,18 @@ export default function GalaxyView() {
     let cancelled = false;
     api.graph().then((g) => { if (!cancelled) setRaw(g); }).catch(() => { if (!cancelled) { setFailed(true); setRaw({ nodes: [], edges: [] }); } });
     return () => { cancelled = true; };
+  }, []);
+
+  // Halo light shows the scene by day. The theme class sits on an ancestor and can change at any time
+  // (ribbon toggle, the Hub), so follow it instead of reading it once.
+  useLayoutEffect(() => {
+    const root = wrapRef.current?.closest('.theme-light, .theme-dark');
+    if (!root) return;
+    const read = () => setDaylight(root.matches('.halo-theme.theme-light'));
+    read();
+    const mo = new MutationObserver(read);
+    mo.observe(root, { attributes: true, attributeFilter: ['class'] });
+    return () => mo.disconnect();
   }, []);
 
   useEffect(() => {
@@ -97,6 +110,7 @@ export default function GalaxyView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => { engineRef.current?.setDay(daylight); }, [daylight]);
   useEffect(() => { if (galaxy) engineRef.current?.setData(galaxy); }, [galaxy]);
   useEffect(() => {
     engineRef.current?.setState({ mode: branch ? 'branch' : 'galaxy', sel: branch ? sel : null, active, panelW, sheetH });
@@ -173,7 +187,7 @@ export default function GalaxyView() {
   }, [active]);
 
   useEffect(() => {
-    const onShot = () => { const e = engineRef.current; if (e) void deliverScreenshot(e.snapshot(BG), 'galaxy.png'); };
+    const onShot = () => { const e = engineRef.current; if (e) void deliverScreenshot(e.snapshot(), 'galaxy.png'); };
     window.addEventListener('wo-graph-screenshot', onShot);
     return () => window.removeEventListener('wo-graph-screenshot', onShot);
   }, []);

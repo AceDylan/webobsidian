@@ -9,10 +9,10 @@
  * (galaxyPlanets.ts), fed by an energy conduit that now and then fires a surge at it.
  */
 import { arcControls, cubicAt, galaxyScene, branchScene, type Galaxy, type Point, type Scene } from './galaxyModel';
+import { DAY, NIGHT, type GalaxyPalette } from './galaxyPalette';
 import { drawPlanet, planetFor, planetScale, type Planet } from './galaxyPlanets';
 
 const TAU = Math.PI * 2;
-const GOLD = '#f2c46d';
 const WARP_EVERY_MS = 60_000;
 /** Accretion disk plane: tilt on screen and how flat it looks. */
 const TILT = -0.3, FLAT = 0.27;
@@ -36,17 +36,22 @@ const rgba = (hex: string, a: number) => {
 const frac = (v: number) => v - Math.floor(v);
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-/** Soft round glow sprites, cached per colour (drawImage is far cheaper than shadowBlur). `hot` = white-hot centre. */
+/** Soft round glow sprites, cached per colour (drawImage is far cheaper than shadowBlur). `hot` = white-hot centre (a solid dot by day). */
 const glowCache = new Map<string, HTMLCanvasElement>();
-function glow(color: string, hot = false): HTMLCanvasElement {
-  const key = color + (hot ? '*' : '');
+function glowSprite(color: string, hot: boolean, day: boolean): HTMLCanvasElement {
+  const key = color + (hot ? (day ? '.' : '*') : '');
   let c = glowCache.get(key);
   if (c) return c;
   c = document.createElement('canvas');
   c.width = c.height = 64;
   const g = c.getContext('2d')!;
   const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  if (hot) {
+  if (hot && day) {
+    grad.addColorStop(0, rgba(color, 1));
+    grad.addColorStop(0.2, rgba(color, 0.95));
+    grad.addColorStop(0.34, rgba(color, 0.22));
+    grad.addColorStop(0.68, rgba(color, 0.05));
+  } else if (hot) {
     grad.addColorStop(0, 'rgba(255,255,255,1)');
     grad.addColorStop(0.12, rgba(color, 0.95));
     grad.addColorStop(0.34, rgba(color, 0.3));
@@ -128,6 +133,7 @@ interface Speck { id: string; hub: Hub; u: number; off: number; r: number; ph: n
 
 export class GalaxyEngine {
   private ctx: CanvasRenderingContext2D;
+  private pal: GalaxyPalette = NIGHT;
   private w = 1; private h = 1; private dpr = 1;
   private phone = false;
   private still = false;
@@ -188,6 +194,15 @@ export class GalaxyEngine {
     this.canvas.removeEventListener('pointerleave', this.onLeave);
     this.canvas.removeEventListener('click', this.onClick);
   }
+
+  /** Light or dark scene; folder colours arrive with setData. */
+  setDay(on: boolean) {
+    if (this.pal.day === on) return;
+    this.pal = on ? DAY : NIGHT;
+    this.wake();
+  }
+
+  private glow = (color: string, hot = false) => glowSprite(color, hot, this.pal.day);
 
   setData(g: Galaxy) {
     const old = this.hubByKey;
@@ -346,7 +361,7 @@ export class GalaxyEngine {
 
   /* -------------------------------------------------------------- drawing */
   private draw() {
-    const { ctx, w, h, t } = this;
+    const { ctx, w, h, t, pal: P } = this;
     const branch = this.state.mode === 'branch';
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
@@ -356,7 +371,7 @@ export class GalaxyEngine {
     for (const d of this.dust) {
       const x = ((d.x + t * 0.004 * d.z) % 1) * w, y = ((d.y + Math.sin(t * 0.1 + d.ph) * 0.01 + 1) % 1) * h;
       ctx.globalAlpha = (0.08 + 0.22 * d.z) * (0.75 + 0.25 * Math.sin(t * 0.8 + d.ph));
-      ctx.fillStyle = d.warm ? '#ffd9a0' : '#cfd8ea';
+      ctx.fillStyle = P.dust[d.warm ? 1 : 0];
       ctx.fillRect(x, y, d.z * 1.3, d.z * 1.3);
     }
     ctx.globalAlpha = 1;
@@ -368,13 +383,13 @@ export class GalaxyEngine {
       const T = this.target;
       const rx = T.hubs.reduce((m, q) => Math.max(m, Math.abs(q.x - T.core.x)), c.r * 2);
       const ry = T.hubs.reduce((m, q) => Math.max(m, Math.abs(q.y - T.core.y)), c.r * 2);
-      ctx.strokeStyle = 'rgba(200,210,235,0.07)';
+      ctx.strokeStyle = P.orbit;
       ctx.setLineDash([2, 6]);
       ctx.beginPath(); ctx.ellipse(c.x, c.y, rx, ry, 0, 0, TAU); ctx.stroke();
       ctx.setLineDash([]);
     }
 
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = P.blend;
     this.drawBeacons();
     this.drawStarBack();
     this.drawConduits();
@@ -396,7 +411,7 @@ export class GalaxyEngine {
         const a = Math.min(l.a.a, l.b.a);
         if (a < 0.02) continue;
         const hot = this.hover && (l.a.hub.key === this.hover || l.b.hub.key === this.hover);
-        ctx.strokeStyle = l.mutual ? rgba(GOLD, (hot ? 0.55 : 0.28) * a) : `rgba(220,228,245,${((hot ? 0.3 : 0.1) * a).toFixed(3)})`;
+        ctx.strokeStyle = l.mutual ? rgba(P.mutual, (hot ? 0.55 : 0.28) * a) : rgba(P.link, (hot ? 0.3 : 0.1) * a * (P.day ? 1.5 : 1));
         ctx.lineWidth = l.mutual ? 1 : 0.7;
         const mx = (l.a.x + l.b.x) / 2, my = (l.a.y + l.b.y) / 2;
         const cx = mx + (c.x - mx) * 0.35, cy = my + (c.y - my) * 0.35;
@@ -404,14 +419,14 @@ export class GalaxyEngine {
         if (l.mutual) {
           // a spark shuttles along every two-way link
           const u = 0.5 - 0.5 * Math.cos(t * 0.9 + i * 1.3), v = 1 - u;
-          sprite(ctx, glow(GOLD, true), v * v * l.a.x + 2 * v * u * cx + u * u * l.b.x, v * v * l.a.y + 2 * v * u * cy + u * u * l.b.y, hot ? 9 : 6, a * 0.9);
+          sprite(ctx, this.glow(P.mutual, true), v * v * l.a.x + 2 * v * u * cx + u * u * l.b.x, v * v * l.a.y + 2 * v * u * cy + u * u * l.b.y, hot ? 9 : 6, a * 0.9);
         }
       }
     }
     for (const s of this.specks) {
       if (s.a < 0.02) continue;
       const tw = 0.7 + 0.3 * Math.sin(t * 1.7 + s.ph);
-      sprite(ctx, glow(s.hub.color, true), s.x, s.y, s.r * 6, s.a * tw * 0.8);
+      sprite(ctx, this.glow(s.hub.color, true), s.x, s.y, s.r * 6, s.a * tw * 0.8);
     }
     ctx.globalAlpha = 1;
 
@@ -426,14 +441,14 @@ export class GalaxyEngine {
 
   /** A few bright stars with diffraction spikes, twinkling. */
   private drawBeacons() {
-    const { ctx, w, h, t } = this;
+    const { ctx, w, h, t, pal: P } = this;
     ctx.lineWidth = 0.6;
     for (const b of this.beacons) {
       const x = b.x * w, y = b.y * h, tw = 0.55 + 0.45 * Math.sin(t * 0.7 + b.ph), L = (6 + 9 * b.s) * tw;
       ctx.globalAlpha = 0.35 * tw;
-      ctx.strokeStyle = '#e8eeff';
+      ctx.strokeStyle = P.beacon[0];
       ctx.beginPath(); ctx.moveTo(x - L, y); ctx.lineTo(x + L, y); ctx.moveTo(x, y - L); ctx.lineTo(x, y + L); ctx.stroke();
-      sprite(ctx, glow('#cfdcff', true), x, y, 7 * b.s, 0.7 * tw);
+      sprite(ctx, this.glow(P.beacon[1], true), x, y, 7 * b.s, 0.7 * tw);
     }
   }
 
@@ -448,17 +463,14 @@ export class GalaxyEngine {
 
   /** Behind the star: corona glow, streamers, jets, the far half of the accretion disk. */
   private drawStarBack() {
-    const { ctx, t } = this, c = this.core, R = this.bodyR(), S = this.star;
+    const { ctx, t, pal: P } = this, c = this.core, R = this.bodyR(), S = this.star;
     if (R < 1) return;
     const breath = 1 + 0.06 * Math.sin(t * 0.9);
-    sprite(ctx, glow('#ff9a3c'), c.x, c.y, R * 9 * breath, 0.22);
-    sprite(ctx, glow('#ffd28a'), c.x, c.y, R * 5.2 * breath, 0.42);
-    sprite(ctx, glow('#9b7bff'), c.x + R * 0.8, c.y - R * 0.5, R * 7, 0.08);
-    sprite(ctx, glow('#c9cad8'), c.x, c.y, R * 14, 0.1);
+    P.haze.forEach((g, i) => sprite(ctx, this.glow(g.color), c.x + R * g.dx, c.y + R * g.dy, R * g.size * (i < 2 ? breath : 1), g.a));
 
     // light streaks racing out of the core across the whole field, accelerating as they go
     ctx.lineCap = 'round';
-    const ns = this.phone ? 28 : S.streaks.length, reach = Math.hypot(this.w, this.h) * 0.62;
+    const ns = Math.round((this.phone ? 28 : S.streaks.length) * P.streak.share), reach = Math.hypot(this.w, this.h) * 0.62;
     for (let i = 0; i < ns; i++) {
       const s = S.streaks[i], d = frac(t * s.sp + s.off), a = Math.sin(d * Math.PI) ** 1.5;
       if (a < 0.03) continue;
@@ -466,10 +478,11 @@ export class GalaxyEngine {
       const ux = Math.cos(s.ang), uy = Math.sin(s.ang);
       const x0 = c.x + ux * r0, y0 = c.y + uy * r0, x1 = c.x + ux * r1, y1 = c.y + uy * r1;
       const g = ctx.createLinearGradient(x0, y0, x1, y1);
-      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, s.warm ? `rgba(255,226,178,${(0.55 * a).toFixed(3)})` : `rgba(235,240,255,${(0.5 * a).toFixed(3)})`);
+      const tint = s.warm ? P.streak.warm : P.streak.cool;
+      g.addColorStop(0, rgba(P.day ? tint : '#ffffff', 0)); g.addColorStop(1, rgba(tint, (s.warm ? 0.55 : 0.5) * a * P.streak.a));
       ctx.globalAlpha = 1; ctx.strokeStyle = g; ctx.lineWidth = s.w;
       ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-      sprite(ctx, glow('#ffffff', true), x1, y1, 4 + s.w * 2, a * 0.8);
+      sprite(ctx, this.glow('#ffffff', true), x1, y1, 4 + s.w * 2, a * P.streak.head);
     }
     ctx.lineCap = 'butt';
 
@@ -481,10 +494,10 @@ export class GalaxyEngine {
       if (a < 0.03) continue;
       const r0 = R * (1.1 + d * 1.5), r1 = r0 + R * s.len * (0.35 + 0.6 * d);
       const ux = Math.cos(s.ang), uy = Math.sin(s.ang);
-      ctx.strokeStyle = s.warm ? rgba('#ffd59a', 0.34 * a) : rgba('#f6f0ff', 0.24 * a);
+      ctx.strokeStyle = s.warm ? rgba(P.ray.warm, 0.34 * a * P.ray.a) : rgba(P.ray.cool, 0.24 * a * P.ray.a);
       ctx.globalAlpha = 1;
       ctx.beginPath(); ctx.moveTo(c.x + ux * r0, c.y + uy * r0); ctx.lineTo(c.x + ux * r1, c.y + uy * r1); ctx.stroke();
-      sprite(ctx, glow('#ffe2b0', true), c.x + ux * r1, c.y + uy * r1, 4, a * 0.8);
+      sprite(ctx, this.glow(P.ray.tip, true), c.x + ux * r1, c.y + uy * r1, 4, a * P.ray.tipA);
     }
 
     // bipolar jets along the disk's axis, knots streaming out
@@ -492,13 +505,13 @@ export class GalaxyEngine {
     for (const sign of [1, -1]) {
       const L = R * 4.4, ex = c.x + nx * sign * L, ey = c.y + ny * sign * L;
       const g = ctx.createLinearGradient(c.x, c.y, ex, ey);
-      g.addColorStop(0, 'rgba(255,236,200,0.38)'); g.addColorStop(0.4, 'rgba(190,170,255,0.12)'); g.addColorStop(1, 'rgba(160,140,255,0)');
+      g.addColorStop(0, P.jet.stops[0]); g.addColorStop(0.4, P.jet.stops[1]); g.addColorStop(1, P.jet.stops[2]);
       const wx = -ny * R * 0.12, wy = nx * R * 0.12;
       ctx.globalAlpha = 1; ctx.fillStyle = g;
       ctx.beginPath(); ctx.moveTo(c.x + wx, c.y + wy); ctx.lineTo(ex, ey); ctx.lineTo(c.x - wx, c.y - wy); ctx.closePath(); ctx.fill();
       for (let k = 0; k < 4; k++) {
         const u = frac(t * 0.22 + k / 4 + (sign > 0 ? 0 : 0.125)), d = R * (0.9 + u * 3.4);
-        sprite(ctx, glow('#e6dcff', true), c.x + nx * sign * d, c.y + ny * sign * d, R * (0.5 * (1 - u) + 0.15), (1 - u) * 0.85);
+        sprite(ctx, this.glow(P.jet.knot, true), c.x + nx * sign * d, c.y + ny * sign * d, R * (0.5 * (1 - u) + 0.15), (1 - u) * P.jet.knotA);
       }
     }
     this.drawDisk(false);
@@ -506,22 +519,21 @@ export class GalaxyEngine {
 
   /** The accretion disk: rings and Keplerian particle streaks, brighter on the side turning towards us. */
   private drawDisk(front: boolean) {
-    const { ctx, t } = this, c = this.core, R = this.bodyR(), S = this.star, p = this.p, q = this.q;
+    const { ctx, t, pal: P } = this, c = this.core, R = this.bodyR(), S = this.star, p = this.p, q = this.q;
     // the glowing band itself: a radial gradient squashed into the disk plane, one half at a time
     ctx.save();
     ctx.translate(c.x, c.y); ctx.rotate(TILT); ctx.scale(1, FLAT);
     const big = R * 4;
     ctx.beginPath(); ctx.rect(-big, front ? 0 : -big, big * 2, big); ctx.clip();
     const band = ctx.createRadialGradient(0, 0, R * 0.95, 0, 0, R * 3.1);
-    band.addColorStop(0, 'rgba(255,250,235,0)'); band.addColorStop(0.05, 'rgba(255,244,214,0.8)'); band.addColorStop(0.3, 'rgba(255,196,118,0.38)');
-    band.addColorStop(0.62, 'rgba(240,128,96,0.16)'); band.addColorStop(1, 'rgba(200,100,190,0)');
+    [0, 0.05, 0.3, 0.62, 1].forEach((at, i) => band.addColorStop(at, P.band[i]));
     ctx.globalAlpha = front ? 0.9 : 0.55; ctx.fillStyle = band;
     ctx.beginPath(); ctx.arc(0, 0, R * 3.1, 0, TAU); ctx.arc(0, 0, R * 0.95, 0, TAU, true); ctx.fill();
     ctx.restore();
     // rings (half ellipses: the far half is the upper one)
     ctx.globalAlpha = 1;
     for (const ring of S.rings) {
-      ctx.strokeStyle = rgba(ring.color, ring.a * (front ? 1 : 0.6));
+      ctx.strokeStyle = rgba(P.tints[ring.tint], ring.a * (front ? 1 : 0.6) * (P.day ? 1.5 : 1));
       ctx.lineWidth = ring.w;
       ctx.beginPath();
       ctx.ellipse(c.x, c.y, ring.e * R, ring.e * R * FLAT, TILT, front ? 0 : Math.PI, front ? Math.PI : TAU);
@@ -535,7 +547,7 @@ export class GalaxyEngine {
       onDisk(d.e, a - 0.2 / d.e, R, p); onDisk(d.e, a, R, q);
       const doppler = 0.35 + 0.65 * (1 - 0.75 * Math.cos(a)) / 1.75;
       ctx.globalAlpha = doppler * (front ? 0.95 : 0.6);
-      ctx.strokeStyle = d.tint; ctx.lineWidth = d.w;
+      ctx.strokeStyle = P.tints[d.tint]; ctx.lineWidth = d.w;
       ctx.beginPath(); ctx.moveTo(c.x + p.x, c.y + p.y); ctx.lineTo(c.x + q.x, c.y + q.y); ctx.stroke();
     }
     ctx.lineCap = 'butt';
@@ -548,14 +560,7 @@ export class GalaxyEngine {
     if (R < 1) return;
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    if (this.canvas.closest('.halo-theme.theme-light')) {
-      // Daylight: the finished scene is inverted (galaxy.css), so a dark body here is a pearl one on screen.
-      const day = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, R);
-      day.addColorStop(0, '#010103'); day.addColorStop(0.7, '#04070d'); day.addColorStop(1, '#0b3440');
-      ctx.fillStyle = day; ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, TAU); ctx.fill();
-      ctx.lineWidth = 1.6; ctx.strokeStyle = '#5ee7ff'; ctx.stroke();
-      return;
-    }
+    if (this.pal.day) return this.drawPearl();
     const base = ctx.createRadialGradient(c.x - R * 0.2, c.y - R * 0.25, 0, c.x, c.y, R);
     base.addColorStop(0, '#ffffff'); base.addColorStop(0.4, '#fff0c6'); base.addColorStop(0.78, '#ffc76a'); base.addColorStop(1, '#ff9334');
     ctx.save();
@@ -575,24 +580,45 @@ export class GalaxyEngine {
     limb.addColorStop(0, 'rgba(150,50,0,0)'); limb.addColorStop(1, 'rgba(150,50,0,0.28)');
     ctx.fillStyle = limb; ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, TAU); ctx.fill();
     ctx.globalCompositeOperation = 'lighter';
-    sprite(ctx, glow('#fff1d6', true), c.x, c.y, R * 1.8, 0.45 + 0.12 * Math.sin(t * 1.9));
-    sprite(ctx, glow('#ffd690'), c.x, c.y, R * 3, 0.55 + 0.1 * Math.sin(t * 1.3)); // bloom over the limb
+    sprite(ctx, this.glow('#fff1d6', true), c.x, c.y, R * 1.8, 0.45 + 0.12 * Math.sin(t * 1.9));
+    sprite(ctx, this.glow('#ffd690'), c.x, c.y, R * 3, 0.55 + 0.1 * Math.sin(t * 1.3)); // bloom over the limb
+  }
+
+  /** The star by day: a pearl with an iridescent limb, lit from the upper left. */
+  private drawPearl() {
+    const { ctx, t } = this, c = this.core, R = this.bodyR();
+    const disc = (r: number) => { ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, TAU); };
+    sprite(ctx, this.glow('#6366f1'), c.x, c.y + R * 0.35, R * 3.1, 0.3); // soft shadow it rests on
+    ctx.globalAlpha = 1;
+    const base = ctx.createRadialGradient(c.x - R * 0.28, c.y - R * 0.34, 0, c.x, c.y, R);
+    base.addColorStop(0, '#ffffff'); base.addColorStop(0.55, '#f7faff'); base.addColorStop(0.84, '#dfe9ff'); base.addColorStop(1, '#bcd0fb');
+    ctx.fillStyle = base; disc(R); ctx.fill();
+    // interference colours slide round the limb; the middle stays white
+    const spin = t * 0.12, hues = ['#22d3ee', '#818cf8', '#e879f9', '#fda4af', '#a5b4fc', '#22d3ee'];
+    const limb = typeof ctx.createConicGradient === 'function' ? ctx.createConicGradient(spin, c.x, c.y) : ctx.createLinearGradient(c.x - R, c.y - R, c.x + R, c.y + R);
+    hues.forEach((h, i) => limb.addColorStop(i / (hues.length - 1), h));
+    ctx.strokeStyle = limb;
+    ctx.lineWidth = R * 0.05;
+    for (let k = 0; k < 16; k++) { ctx.globalAlpha = 0.012 + 0.3 * (k / 15) ** 2.2; disc(R * (0.6 + k * 0.025)); ctx.stroke(); }
+    ctx.globalAlpha = 0.95; ctx.lineWidth = Math.max(1.2, R * 0.035); disc(R); ctx.stroke();
+    sprite(ctx, this.glow('#ffffff'), c.x - R * 0.34, c.y - R * 0.42, R * 1.1, 0.9);
+    ctx.globalAlpha = 1;
   }
 
   /** In front of the star: near half of the disk, lensed far side, photon ring, prominences, HUD, heartbeat, plasma arcs. */
   private drawStarFront() {
-    const { ctx, t } = this, c = this.core, R = this.bodyR(), S = this.star;
+    const { ctx, t, pal: P } = this, c = this.core, R = this.bodyR(), S = this.star;
     if (R < 1) return;
     this.drawDisk(true);
     // gravitational lensing: the disk's far side bent over and under the star
     ctx.globalAlpha = 1;
-    for (const [rx, ry, a0, a1, color, wd] of [[1.16, 1.07, Math.PI * 1.06, Math.PI * 1.94, '#fff0cf', 1.3], [1.1, 1.0, Math.PI * 0.1, Math.PI * 0.9, '#ffc27a', 0.8]] as const) {
+    for (const [rx, ry, a0, a1, color, wd] of [[1.16, 1.07, Math.PI * 1.06, Math.PI * 1.94, P.lens[0], 1.3], [1.1, 1.0, Math.PI * 0.1, Math.PI * 0.9, P.lens[1], 0.8]] as const) {
       ctx.lineWidth = wd * 5; ctx.strokeStyle = rgba(color, 0.08);
       ctx.beginPath(); ctx.ellipse(c.x, c.y, rx * R, ry * R, TILT, a0, a1); ctx.stroke();
       ctx.lineWidth = wd; ctx.strokeStyle = rgba(color, wd > 1 ? 0.6 : 0.28);
       ctx.stroke();
     }
-    ctx.lineWidth = 0.8; ctx.strokeStyle = 'rgba(255,248,230,0.3)';
+    ctx.lineWidth = 0.8; ctx.strokeStyle = P.photon;
     ctx.beginPath(); ctx.arc(c.x, c.y, R * 1.03, 0, TAU); ctx.stroke();
 
     // prominences: magnetic loops rising off the limb and falling back
@@ -601,7 +627,7 @@ export class GalaxyEngine {
       const life = frac(t * l.sp + l.ph), hgt = Math.sin(life * Math.PI);
       if (hgt < 0.05) continue;
       const a0 = l.ang - l.span / 2, a1 = l.ang + l.span / 2, m = R * (1.05 + hgt * l.lift * 0.45);
-      ctx.strokeStyle = rgba('#ffc47a', 0.55 * hgt);
+      ctx.strokeStyle = rgba(P.loop, 0.55 * hgt);
       ctx.beginPath();
       ctx.moveTo(c.x + Math.cos(a0) * R, c.y + Math.sin(a0) * R);
       ctx.quadraticCurveTo(c.x + Math.cos(l.ang) * m * 1.25, c.y + Math.sin(l.ang) * m * 1.25, c.x + Math.cos(a1) * R, c.y + Math.sin(a1) * R);
@@ -612,17 +638,17 @@ export class GalaxyEngine {
     const H = R * (this.phone ? 2.7 : 3.1), branch = this.state.mode === 'branch';
     ctx.globalAlpha = branch ? 0.5 : 1;
     ctx.lineWidth = 1;
-    ctx.strokeStyle = rgba(GOLD, 0.2);
+    ctx.strokeStyle = rgba(P.hud[0], P.day ? 0.3 : 0.2);
     ctx.setLineDash([H * 0.12, H * 0.05]); ctx.lineDashOffset = -t * H * 0.05;
     ctx.beginPath(); ctx.arc(c.x, c.y, H, 0, TAU); ctx.stroke();
     ctx.setLineDash([]);
     for (let j = 0; j < 3; j++) {
       const a = t * (j % 2 ? -0.14 : 0.09) + j * 2.1;
-      ctx.strokeStyle = rgba(j % 2 ? '#c3a6ff' : GOLD, 0.34);
+      ctx.strokeStyle = rgba(P.hud[j % 2], P.day ? 0.55 : 0.34);
       ctx.lineWidth = j === 0 ? 1.6 : 1;
       ctx.beginPath(); ctx.arc(c.x, c.y, H * (1.1 + j * 0.06), a, a + 0.9 + j * 0.3); ctx.stroke();
     }
-    ctx.strokeStyle = rgba(GOLD, 0.3); ctx.lineWidth = 1;
+    ctx.strokeStyle = rgba(P.hud[0], 0.3); ctx.lineWidth = 1;
     ctx.beginPath();
     for (let k = 0; k < 24; k++) {
       const a = (k / 24) * TAU + t * 0.03, r0 = H * 0.94, r1 = H * (k % 6 ? 0.97 : 0.9);
@@ -636,9 +662,9 @@ export class GalaxyEngine {
     const wave = (t % 6) / 1.8;
     if (wave < 1) {
       ctx.globalAlpha = (1 - wave) ** 2;
-      ctx.strokeStyle = rgba('#ffe1a8', 0.7); ctx.lineWidth = 0.8 + 2.4 * (1 - wave);
+      ctx.strokeStyle = rgba(P.wave[0], 0.7); ctx.lineWidth = 0.8 + 2.4 * (1 - wave);
       ctx.beginPath(); ctx.ellipse(c.x, c.y, R * (1.3 + wave * 4), R * (1.3 + wave * 4) * FLAT, TILT, 0, TAU); ctx.stroke();
-      ctx.strokeStyle = rgba('#c3a6ff', 0.35); ctx.lineWidth = 1;
+      ctx.strokeStyle = rgba(P.wave[1], 0.35); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(c.x, c.y, R * (1.1 + wave * 2.4), 0, TAU); ctx.stroke();
       ctx.globalAlpha = 1;
     }
@@ -657,21 +683,21 @@ export class GalaxyEngine {
     }
     if (this.arc && t - this.arc.t0 < 0.28) {
       ctx.globalAlpha = 0.55 + 0.45 * Math.random();
-      for (const [wd, col] of [[4, 'rgba(255,190,110,0.25)'], [1.2, 'rgba(255,246,225,0.95)']] as const) {
+      for (const [wd, col] of [[4, P.arc[0]], [1.2, P.arc[1]]] as const) {
         ctx.lineWidth = wd; ctx.strokeStyle = col;
         ctx.beginPath();
         this.arc.pts.forEach((pt, i) => (i ? ctx.lineTo(c.x + pt.x * R, c.y + pt.y * R) : ctx.moveTo(c.x + pt.x * R, c.y + pt.y * R)));
         ctx.stroke();
       }
       const tip = this.arc.pts[this.arc.pts.length - 1];
-      sprite(ctx, glow('#ffd28a', true), c.x + tip.x * R, c.y + tip.y * R, 18, 0.9);
+      sprite(ctx, this.glow(P.arc[2], true), c.x + tip.x * R, c.y + tip.y * R, 18, 0.9);
       ctx.globalAlpha = 1;
     }
   }
 
   /** Energy conduits core → hub: fibre bundle, a running data stream, comet packets, and surges. */
   private drawConduits() {
-    const { ctx, t } = this, branch = this.state.mode === 'branch', p = this.p;
+    const { ctx, t, pal: P } = this, branch = this.state.mode === 'branch', p = this.p;
     for (const hub of this.hubs) {
       if (hub.a < 0.02) continue;
       const lit = this.hover === hub.key || this.state.sel === hub.key;
@@ -689,7 +715,7 @@ export class GalaxyEngine {
       path(hub.bend);
       ctx.lineWidth = lit ? 7 : 5; ctx.strokeStyle = rgba(hub.color, (lit ? 0.11 : 0.05) * A); ctx.stroke();
       const grad = ctx.createLinearGradient(a.x, a.y, hub.x, hub.y);
-      grad.addColorStop(0, rgba('#fff4e0', 0.35 * A));
+      grad.addColorStop(0, rgba(P.root, 0.35 * A));
       grad.addColorStop(1, rgba(hub.color, (lit ? 0.85 : 0.45) * A));
       ctx.lineWidth = lit ? 1.5 : 1; ctx.strokeStyle = grad; ctx.stroke();
       // data stream: dashes marching out of the core
@@ -697,7 +723,7 @@ export class GalaxyEngine {
       ctx.lineWidth = lit ? 2 : 1.5; ctx.strokeStyle = rgba(hub.color, 0.55 * A); ctx.stroke();
       ctx.setLineDash([]);
       // comet packets
-      const img = glow(hub.color, true);
+      const img = this.glow(hub.color, true);
       const n = this.phone ? 2 : lit ? 5 : 3, tail = this.phone ? 3 : 6;
       for (let i = 0; i < n; i++) {
         const u = frac(t * (lit ? 0.24 : 0.15) + i / n + hub.phase * 0.1), fade = Math.sin(u * Math.PI) * A;
@@ -719,7 +745,7 @@ export class GalaxyEngine {
         ctx.globalAlpha = A;
         ctx.lineCap = 'round';
         ctx.lineWidth = 5; ctx.strokeStyle = rgba(hub.color, 0.25); ctx.stroke();
-        ctx.lineWidth = 2; ctx.strokeStyle = rgba('#fff6e6', 0.85); ctx.stroke();
+        ctx.lineWidth = 2; ctx.strokeStyle = rgba(P.spark ?? hub.color, 0.85); ctx.stroke();
         ctx.lineCap = 'butt';
         cubicAt(a, c1, c2, hub, u, p);
         sprite(ctx, img, p.x, p.y, 30, A);
@@ -743,7 +769,7 @@ export class GalaxyEngine {
     const lit = this.hover === h.key || this.state.sel === h.key;
     const R = this.planetR(h), x = h.x, y = h.y + this.bob(h);
     const dx = c.x - x, dy = c.y - y, d = Math.hypot(dx, dy) || 1;
-    drawPlanet(ctx, h.planet, { x, y, R, alpha: h.a * (lit ? 1 : 0.92), lx: dx / d, ly: dy / d, t, lit, flare: h.flare, phone: this.phone, glow });
+    drawPlanet(ctx, h.planet, { x, y, R, alpha: h.a * (lit ? 1 : 0.92), lx: dx / d, ly: dy / d, t, lit, flare: h.flare, phone: this.phone, day: this.pal.day, glow: this.glow });
     if (this.state.sel === h.key || this.hover === h.key) {
       const sel = this.state.sel === h.key, rr = R * (h.planet.ringed ? 2.5 : 1.75) + Math.sin(t * 3) * 1.5;
       ctx.globalAlpha = h.a * (sel ? 0.8 : 0.45); ctx.strokeStyle = h.color; ctx.lineWidth = 1.2;
@@ -758,16 +784,16 @@ export class GalaxyEngine {
 
   /** Warp-in: star streaks racing out of the core, a core flash and one expanding ring. */
   private drawWarp() {
-    const { ctx, w, h } = this, c = this.core, e = this.warp;
+    const { ctx, w, h, pal: P } = this, c = this.core, e = this.warp;
     const I = Math.max(0, 1 - e / 1.5) ** 2;
     if (I <= 0) return;
     const reach = Math.hypot(w, h) / 2;
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = P.blend;
     ctx.lineCap = 'round';
     for (const d of this.dust) {
       const x = d.x * w, y = d.y * h, dx = x - c.x, dy = y - c.y, dist = Math.hypot(dx, dy) || 1;
       const len = I * (40 + 220 * d.z) * (0.3 + dist / reach);
-      ctx.strokeStyle = d.warm ? `rgba(255,214,150,${(0.65 * I).toFixed(3)})` : `rgba(205,220,255,${(0.55 * I).toFixed(3)})`;
+      ctx.strokeStyle = P.day ? rgba(d.warm ? P.streak.warm : P.streak.cool, 0.4 * I) : d.warm ? rgba('#ffd696', 0.65 * I) : rgba('#cddcff', 0.55 * I);
       ctx.lineWidth = 0.6 + d.z * 1.2;
       ctx.beginPath(); ctx.moveTo(x - (dx / dist) * len, y - (dy / dist) * len); ctx.lineTo(x, y); ctx.stroke();
     }
@@ -775,14 +801,14 @@ export class GalaxyEngine {
     if (flash > 0) {
       const R = reach * (0.25 + 0.6 * (1 - flash));
       const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, R);
-      g.addColorStop(0, `rgba(255,244,220,${(0.85 * flash).toFixed(3)})`);
-      g.addColorStop(0.3, `rgba(242,196,109,${(0.35 * flash).toFixed(3)})`);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
+      g.addColorStop(0, rgba(P.flash[0], 0.85 * flash));
+      g.addColorStop(0.3, rgba(P.flash[1], 0.35 * flash));
+      g.addColorStop(1, P.day ? rgba(P.flash[1], 0) : 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, TAU); ctx.fill();
     }
     const u = Math.min(1, e / 1.1);
     if (u < 1) {
-      ctx.strokeStyle = rgba(GOLD, 0.7 * (1 - u));
+      ctx.strokeStyle = rgba(P.mutual, 0.7 * (1 - u));
       ctx.lineWidth = 3 * (1 - u) + 0.5;
       ctx.beginPath(); ctx.arc(c.x, c.y, reach * (1 - (1 - u) ** 3), 0, TAU); ctx.stroke();
     }
@@ -807,7 +833,7 @@ export class GalaxyEngine {
         ctx.beginPath(); ctx.arc(x, y, Rmax * (1 - (1 - u) ** 3) * (1 - k * 0.18), 0, TAU); ctx.stroke();
       }
       const f = Math.max(0, 1 - (this.t - s.t0) / 0.45);
-      sprite(ctx, glow(s.color), x, y, 60 + 120 * (1 - f), f);
+      sprite(ctx, this.glow(s.color), x, y, 60 + 120 * (1 - f), f);
     }
     ctx.globalAlpha = 1;
   }
@@ -825,7 +851,7 @@ export class GalaxyEngine {
     const cardX = cr.right - origin.left, j = { x: cardX + 22, y: cr.top + cr.height / 2 - origin.top };
     const ex = lr.left - origin.left - 2;
     if (ex - j.x < 24) return;
-    const img = glow(hub.color, true), white = glow('#ffffff', true);
+    const img = this.glow(hub.color, true), white = this.glow(this.pal.day ? hub.color : '#ffffff', true);
     const grow = this.still ? Infinity : t - this.fibreT0;
     // stub card → splitter
     ctx.globalAlpha = 1; ctx.lineWidth = 1.2; ctx.strokeStyle = rgba(hub.color, 0.7);
@@ -943,12 +969,12 @@ export class GalaxyEngine {
     if (document.hidden) { cancelAnimationFrame(this.frame); this.frame = 0; } else this.wake();
   };
 
-  /** PNG of the current frame on the ink background (pane ⋯ → Copy screenshot). */
-  snapshot(bg: string): HTMLCanvasElement {
+  /** PNG of the current frame on the scene's backdrop (pane ⋯ → Copy screenshot). */
+  snapshot(): HTMLCanvasElement {
     const out = document.createElement('canvas');
     out.width = this.canvas.width; out.height = this.canvas.height;
     const g = out.getContext('2d')!;
-    g.fillStyle = bg; g.fillRect(0, 0, out.width, out.height);
+    g.fillStyle = this.pal.paper; g.fillRect(0, 0, out.width, out.height);
     g.drawImage(this.canvas, 0, 0);
     return out;
   }
@@ -957,14 +983,13 @@ export class GalaxyEngine {
 /** Fixed parts of the star: disk particles and rings, corona streamers, prominence loops. */
 function makeStar() {
   const r = rng(42);
-  const TINTS = ['#fff6e2', '#ffe0a0', '#f8b860', '#f08a5a', '#d877b8'];
   const disk = Array.from({ length: 200 }, () => {
     const e = 1.35 + r() ** 0.8 * 1.5;
-    return { e, a0: r() * TAU, w: 0.5 + r() * 0.8, tint: TINTS[Math.min(4, Math.floor(((e - 1.35) / 1.5) * 5))] };
+    return { e, a0: r() * TAU, w: 0.5 + r() * 0.8, tint: Math.min(4, Math.floor(((e - 1.35) / 1.5) * 5)) };
   });
   const rings = Array.from({ length: 9 }, (_, i) => {
     const k = i / 8;
-    return { e: 1.4 + k * 1.4, w: i % 3 ? 0.5 : 0.9, a: 0.26 - k * 0.16, color: TINTS[Math.min(4, Math.floor(k * 4.99))] };
+    return { e: 1.4 + k * 1.4, w: i % 3 ? 0.5 : 0.9, a: 0.26 - k * 0.16, tint: Math.min(4, Math.floor(k * 4.99)) };
   });
   const streaks = Array.from({ length: 72 }, () => ({ ang: r() * TAU, off: r(), sp: 0.07 + r() * 0.13, len: 0.4 + r() * 0.9, w: 0.5 + r() * 0.9, warm: r() < 0.35 }));
   const rays = Array.from({ length: 64 }, () => ({ ang: r() * TAU, off: r(), sp: 0.06 + r() * 0.12, len: 0.2 + r() * 0.6, warm: r() < 0.7 }));
