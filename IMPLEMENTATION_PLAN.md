@@ -1478,4 +1478,9 @@ Cập nhật lần cuối: 2026-12-20 (Phase 39 — galaxy-only graph tab, works
 - [x] M40.2 `cinematicOn` allows Halo light (test `cinematic`); daylight palette at the end of `cinematic.css`, colours only.
 - [x] M40.3 Galaxy by day: inverted scene (`galaxy.css`), pearl star body drawn for it (`drawStarBody`).
 - [x] M40.4 The sign-in / new-password title took the boot shell's near-white colour on a light card; `.login-screen` now sets the text colour.
-- [ ] M40.5 CI image, deploy, production checks, rollback.
+- [x] M40.5 CI image, deploy, production checks, rollback.
+
+### 2026-12-22 — Phase 40
+- Local validation: typecheck server + web clean; web 92/92. Browser on a copy of sample-vault inside a stand-in Hub page at 1440×900, 771×835 and 390×844: Neural shows as Halo light under a light Hub, `postMessage` to neural brings the black-and-gold theme back without a reload, no page errors.
+- Production: `c248d99`, Docker Image CI run `50953109665` succeeded (`sha256:32a66010…`). Only WebObsidian was recreated: healthy, 0 restarts, `/api/files` 401 unauthenticated, served CSS has the daylight rules. In the real Hub (light → dark → light) the frame went Halo light → Neural → Halo light.
+- Rollback: `docker tag webobsidian:rollback-pre-20261222 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian` returns to `4dc21ca` (`sha256:c31a872b…`). Index and settings formats unchanged.
