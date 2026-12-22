@@ -1489,4 +1489,7 @@ Cập nhật lần cuối: 2026-12-20 (Phase 39 — galaxy-only graph tab, works
 - [x] M41.1 `galaxyPalette.ts` (NIGHT / DAY); `galaxyEngine.ts` and `galaxyPlanets.ts` take colours and blend mode from it; pearl star body; the inversion filter is gone.
 - [x] M41.2 `dayColor` for folder colours (test `galaxy-model`); `GalaxyView` follows the theme class and hands both to the engine.
 - [x] M41.3 `galaxy.css` greys, lines and glass become `--gx-*` variables with a daylight set; search box width with a folder open.
-- [ ] M41.4 Typecheck + tests, browser checks, CI image, deploy, production checks, rollback.
+- [x] M41.4 Typecheck + tests, browser checks, CI image, deploy, production checks, rollback.
+- Tests: typecheck clean, web 93/93. Night scene compared pixel by pixel with `dda3547` (reduced motion): identical frames on desktop and phone; the only differences also appear between two runs of the old build.
+- Production: `b68c492`, Docker Image CI run `50960419698` succeeded (`sha256:86d766ae…`). Only WebObsidian was recreated: healthy, 0 restarts, `/healthz` 200, `/api/files` 401 unauthenticated, no `invert(1)` in the served CSS. In the real Hub at 1720×900, 771×835 and 390×844 the galaxy followed light → dark → light with no page errors.
+- Rollback: `docker tag webobsidian:rollback-pre-20261222b dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian` returns to `c248d99` (`sha256:32a66010…`). Index and settings formats unchanged.
