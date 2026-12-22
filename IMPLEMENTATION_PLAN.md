@@ -1493,3 +1493,8 @@ Cập nhật lần cuối: 2026-12-20 (Phase 39 — galaxy-only graph tab, works
 - Tests: typecheck clean, web 93/93. Night scene compared pixel by pixel with `dda3547` (reduced motion): identical frames on desktop and phone; the only differences also appear between two runs of the old build.
 - Production: `b68c492`, Docker Image CI run `50960419698` succeeded (`sha256:86d766ae…`). Only WebObsidian was recreated: healthy, 0 restarts, `/healthz` 200, `/api/files` 401 unauthenticated, no `invert(1)` in the served CSS. In the real Hub at 1720×900, 771×835 and 390×844 the galaxy followed light → dark → light with no page errors.
 - Rollback: `docker tag webobsidian:rollback-pre-20261222b dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian` returns to `c248d99` (`sha256:32a66010…`). Index and settings formats unchanged.
+
+## Phase 42 — One light palette (PRD 2.10 / FR-22, theo yêu cầu người dùng)
+- [x] M42.1 Halo light tokens, daylight chrome and note pane (`halo.css`, `cinematic.css`).
+- [x] M42.2 Daylight galaxy: `DAY` palette and `--gx-*` surfaces (`galaxyPalette.ts`, `galaxy.css`).
+- [~] M42.3 CI image, deploy, production checks, rollback.

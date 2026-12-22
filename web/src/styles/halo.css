@@ -23,14 +23,15 @@
   --shadow: 0 18px 50px -18px #000b, 0 2px 5px #0005;
 }
 .halo-theme.theme-light {
-  --bg-primary: #fcfcff; --bg-secondary: #f1f3f9; --bg-secondary-alt: #f7f8fc;
-  --bg-primary-alt: #f7f8fc; --bg-modifier-border: #dce0eb; --bg-modifier-hover: #e9edf6;
-  --background-primary: #fcfcff; --background-secondary: #f1f3f9; --background-secondary-alt: #f7f8fc;
-  --background-modifier-border: #dce0eb; --background-modifier-hover: #e9edf6;
-  --background-modifier-form-field: #fff; --background-modifier-border-focus: #4068df;
-  --text-normal: #171c29; --text-muted: #505b70; --text-faint: #626d82;
-  --interactive-accent: #365ddd; --text-accent: #3056cc; --text-accent-hover: #2545b0;
-  --shadow: 0 18px 50px -18px #1c28532b, 0 2px 5px #1c285310;
+  /* The light values the Hub, chat, monitor and gateway share: porcelain ground, white sheets, hairlines, one ion blue. */
+  --bg-primary: #ffffff; --bg-secondary: #f5f7fc; --bg-secondary-alt: #f8f9fc;
+  --bg-primary-alt: #f8f9fc; --bg-modifier-border: #e6e9f1; --bg-modifier-hover: #eef1f8;
+  --background-primary: #ffffff; --background-secondary: #f5f7fc; --background-secondary-alt: #f8f9fc;
+  --background-modifier-border: #e6e9f1; --background-modifier-hover: #eef1f8;
+  --background-modifier-form-field: #fff; --background-modifier-border-focus: #2f5be0;
+  --text-normal: #15171e; --text-muted: #434a5c; --text-faint: #586074;
+  --interactive-accent: #2f5be0; --text-accent: #2f5be0; --text-accent-hover: #2446b4;
+  --shadow: 0 24px 56px -20px #121c3c38, 0 2px 6px -2px #121c3c0f;
 }
 .halo-theme :is(h1,h2,h3,.tab .title,.login-card .title) { font-family: 'Mona Sans', var(--font-ui); letter-spacing: -.022em; }
 .halo-theme :is(.settings-modal,.modal,.palette,.context-menu,.login-card) { box-shadow: var(--shadow); border-radius: 16px; }
@@ -52,7 +53,7 @@
 
 
 /* Sci-fi chrome for the Halo theme: neon tab indicator, cold-lit overlays, glowing ribbon. Reading surfaces stay calm. */
-.halo-theme { --sf-cyan: #0891b2; --sf-violet: #7c3aed; --sf-glow: rgb(8 145 178 / .22); --sf-line: rgb(8 145 178 / .18); }
+.halo-theme { --sf-cyan: #2f5be0; --sf-violet: #6a5be8; --sf-glow: rgb(47 91 224 / .16); --sf-line: rgb(22 34 66 / .09); }
 .halo-theme.theme-dark { --sf-cyan: #5ee7ff; --sf-violet: #a78bfa; --sf-glow: rgb(94 231 255 / .32); --sf-line: rgb(94 231 255 / .16); }
 .halo-theme .halo-tab-indicator { background: linear-gradient(90deg, var(--sf-cyan), var(--sf-violet)); box-shadow: 0 0 10px var(--sf-glow); height: 2px; }
 .halo-theme :is(.palette, .settings-modal, .modal-bg > .modal, .context-menu) { box-shadow: 0 0 0 1px var(--sf-line), 0 24px 70px -24px var(--sf-glow), var(--shadow); }

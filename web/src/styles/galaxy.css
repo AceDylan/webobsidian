@@ -198,19 +198,16 @@ h4.galaxy-kicker { margin: 18px 0 8px; }
 .halo-theme.theme-light .galaxy {
   --gx-1: #131a2e; --gx-2: #171f36; --gx-3: #1b2440; --gx-4: #1f2946; --gx-5: #2c3757; --gx-6: #2f3a59; --gx-7: #4a5675; --gx-8: #566182; --gx-9: #5d6889; --gx-10: #7a85a5;
   --gx-line: 52 72 150; --gx-panel: 255 255 255; --gx-under: 255 255 255; --gx-gold: 99 102 241; --gx-toward: #141c3a; --gx-deep: #2b3a86; --gx-halo: #fff; --gx-link: rgb(91 111 174 / .5); --gx-scheme: light;
-  --gx-glass: linear-gradient(180deg, rgb(255 255 255 / .86), rgb(248 250 255 / .7)); --gx-edge: rgb(70 92 170 / .16);
-  --gx-lift: inset 0 1px 0 #fff, 0 14px 34px -18px rgb(49 63 130 / .38), 0 2px 6px -2px rgb(49 63 130 / .1);
+  --gx-glass: rgb(255 255 255 / .94); --gx-edge: rgb(22 34 66 / .09);
+  --gx-lift: 0 1px 2px rgb(18 28 60 / .05), 0 12px 28px -14px rgb(18 28 60 / .2);
   --c: #6f7fae;
   background:
-    radial-gradient(42% 46% at 12% 14%, rgb(165 216 255 / .42), transparent 70%),
-    radial-gradient(40% 44% at 90% 18%, rgb(214 196 255 / .42), transparent 70%),
-    radial-gradient(46% 48% at 82% 92%, rgb(170 235 245 / .36), transparent 70%),
-    radial-gradient(40% 42% at 16% 92%, rgb(252 211 236 / .32), transparent 70%),
-    #f3f6fe;
+    radial-gradient(56% 60% at 46% 46%, rgb(196 212 255 / .38), transparent 72%),
+    #f7f9fd;
 }
-.halo-theme.theme-light .galaxy::before { background-image: linear-gradient(rgb(52 72 150 / .05) 1px, transparent 1px), linear-gradient(90deg, rgb(52 72 150 / .05) 1px, transparent 1px); }
+.halo-theme.theme-light .galaxy::before { background-image: none; }
 .halo-theme.theme-light .galaxy::after { display: none; }
-.halo-theme.theme-light .galaxy-mark { border-color: rgb(8 145 178 / .35); background: radial-gradient(circle at 38% 34%, #fff 0 18%, #e6eeff 46%, #a9c0fb 78%, #8b9cf5); box-shadow: 0 4px 14px -4px rgb(79 70 229 / .45); }
+.halo-theme.theme-light .galaxy-mark { border-color: rgb(47 91 224 / .28); background: radial-gradient(circle at 38% 34%, #fff 0 18%, #e6eeff 46%, #a9c0fb 78%, #8b9cf5); box-shadow: 0 4px 14px -4px rgb(79 70 229 / .45); }
 .halo-theme.theme-light .galaxy-telemetry i:not(.is-paused) { background: #16a34a; box-shadow: 0 0 6px rgb(22 163 74 / .6); }
 .halo-theme.theme-light .galaxy-card-orb::after { background: radial-gradient(circle at 34% 30%, #fff 0 10%, color-mix(in srgb, var(--c) 55%, #fff) 34%, var(--c) 82%); box-shadow: 0 2px 5px -1px var(--c); }
 .halo-theme.theme-light .galaxy-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 16%, transparent); }

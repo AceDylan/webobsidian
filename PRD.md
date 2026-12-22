@@ -2,6 +2,7 @@
 
 > Product Requirements Document
 > Phiên bản: 2.9 · Cập nhật: 2026-12-22 · Trạng thái: Draft
+> Changelog 2.10 (theo yêu cầu người dùng — "优化相关服务的浅色展示"): see **FR-22**. Halo light takes the porcelain palette shared by the Hub, chat, monitor and gateway.
 > Changelog 2.9 (theo yêu cầu người dùng — "笔记的知识星图需要优化"): see **FR-21**. The daylight galaxy is no longer the night scene inverted: it has its own palette for the star, planets, conduits, folder colours and glass.
 > Changelog 2.8 (theo yêu cầu người dùng — "当 hub 是浅色的时候，跳转对应相关服务应该是浅色"): see **FR-20**. Inside a light Hub the Neural default steps aside for Halo light, and the cinematic star core plus the galaxy get a daylight palette.
 > Changelog 2.7 (theo yêu cầu người dùng — "webobsidian 的关系图太丑了，看下是否要去掉；整体 UI 看看能否增加星核特效"): see **FR-19**. (1) The Pixi 「关系图」 is removed: the graph tab is only the 星图 galaxy, which already draws real wikilinks (mutual in gold) and folder→note navigation, and the right sidebar keeps backlinks/outgoing links per note. `graphMode` / `graphSettings` are no longer persisted (old saved values are ignored); `pixi.js` and `d3-force` leave the web bundle. The tab is labelled 「知识星图 / Galaxy」. (2) Star core across the workspace under the FR-16 cinematic layer: a static star just past the note area's top-right corner with corona rays, two orbit arcs and a sparse starfield; a light filament along the view header; the status-bar dot becomes a small star core; the empty launcher shows the core with a tilted orbit. Relaxes FR-15's "no new backgrounds in editor/reading" for a still, non-animated layer only; text, selection and widgets are unchanged.
@@ -679,3 +680,9 @@ GET    /api/v1/tags
 - Folder colours keep their hue but are darkened for a light ground (`dayColor`), in the canvas and in the DOM alike. Cards, legend, note list and note card are white glass with navy text through `--gx-*` variables in `galaxy.css`.
 - The scene follows a theme change at once (ribbon toggle, Hub) and Copy screenshot uses the matching backdrop.
 - With a folder open the search box takes the room of the hidden readout (all themes); it used to shrink until its text was cut.
+
+## FR-22 — One light palette across the Hub's services (2026-12-22, PRD 2.10)
+- Halo light uses the values the Hub, chat, monitor and gateway share: ground `#f5f7fc`, white sheets, hairline `rgb(22 34 66 / .09)`, ink text `#15171e` / `#434a5c` / `#586074`, and one accent, ion blue `#2f5be0`. Colour is kept for folder colours and status.
+- Reading and writing surfaces are plain white: no grid, no ray fan, no star specks behind the text; one faint glow stays in the top-right corner.
+- The galaxy keeps its geometry and motion; the core, disk, rays and HUD use one blue–indigo family (`DAY` in `galaxyPalette.ts`), so the folder colours are the only other hues.
+- Dark themes, Neural and both Obsidian themes are unchanged.
