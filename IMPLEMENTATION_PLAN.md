@@ -1505,5 +1505,7 @@ Cập nhật lần cuối: 2026-12-22 (Phase 43 — Hub light ring lands on the 
 ## Phase 43 — The Hub's light ring lands on the core (PRD 2.11 / FR-23, theo yêu cầu người dùng)
 - [x] M43.1 `hubBeacon.ts` answers the Hub's `beacon` question from the galaxy's layout (test `hub-beacon`).
 - [x] M43.2 The entrance flash grows from the core; a hidden frame keeps its layout.
-- [~] M43.3 CI image, deploy, production checks, rollback.
+- [x] M43.3 CI image, deploy, production checks, rollback.
 - Tests: web typecheck clean, web 97/97. In a local Hub with this app on a copy of sample-vault the ring's centre and the core differ by at most 1px at 1440×900, 771×835 and 390×844.
+- Production: `ba94616`, Docker Image CI run `50979296264` succeeded (`sha256:23b81ffb…`). Only WebObsidian was recreated: healthy, 0 restarts, `/healthz` 200, `/api/files` 401 unauthenticated. In the real Hub (`a63f951`) the ring landed within 1px of the core on a cold entry and on a switch from chat, at 1720×900 with the legend (light and dark), 771×835 and 390×844; no page errors.
+- Rollback: `docker tag webobsidian:rollback-pre-20261222d dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian` returns to `c858119` (`sha256:38f8fe4e…`). The Hub then lands in the middle of its stage again.
