@@ -1,7 +1,7 @@
 # PRD — WebObsidian
 
 > Product Requirements Document
-> Phiên bản: 2.9 · Cập nhật: 2026-12-22 · Trạng thái: Draft
+> Phiên bản: 2.10 · Cập nhật: 2026-12-22 · Trạng thái: Draft
 > Changelog 2.10 (theo yêu cầu người dùng — "优化相关服务的浅色展示"): see **FR-22**. Halo light takes the porcelain palette shared by the Hub, chat, monitor and gateway.
 > Changelog 2.9 (theo yêu cầu người dùng — "笔记的知识星图需要优化"): see **FR-21**. The daylight galaxy is no longer the night scene inverted: it has its own palette for the star, planets, conduits, folder colours and glass.
 > Changelog 2.8 (theo yêu cầu người dùng — "当 hub 是浅色的时候，跳转对应相关服务应该是浅色"): see **FR-20**. Inside a light Hub the Neural default steps aside for Halo light, and the cinematic star core plus the galaxy get a daylight palette.
