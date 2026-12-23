@@ -44,8 +44,10 @@ export default function Settings() {
   }, []);
 
   // Post-save refresh keeps the active tab mounted so success notices and git logs are never lost.
-  const refreshSettings = useCallback(() => {
+  // `saved` is the PUT response: applied first, so a failed refresh can't bring the old values back.
+  const refreshSettings = useCallback((saved?: any) => {
     const id = ++reqIdRef.current;
+    if (saved) setSettings(saved);
     setRefreshing(true);
     return api
       .getSettings()
@@ -242,19 +244,17 @@ function Row({ name, desc, children }: { name: string; desc?: string; children: 
   );
 }
 
-function VaultSettings({ s, reload }: { s: any; reload: () => void }) {
+function VaultSettings({ s, reload }: { s: any; reload: (saved?: any) => void }) {
   const [path, setPath] = useState(s.vault.path);
   const [deleteMode, setDeleteMode] = useState(s.vault.deleteMode ?? 'trash');
   const [browser, setBrowser] = useState<any>(null);
   const save = async () => {
-    await api.putSettings({ vault: { path } });
-    await reload();
+    await reload(await api.putSettings({ vault: { path } }));
     alert(t('Vault path saved. Reindex from the command palette if needed.'));
   };
   const saveDeleteMode = async (mode: string) => {
     setDeleteMode(mode);
-    await api.putSettings({ vault: { deleteMode: mode } });
-    await reload();
+    await reload(await api.putSettings({ vault: { deleteMode: mode } }));
   };
   const browse = async (dir?: string) => setBrowser(await api.browse(dir).catch((e) => ({ error: e.message })));
   return (
@@ -307,7 +307,7 @@ function VaultSettings({ s, reload }: { s: any; reload: () => void }) {
   );
 }
 
-function GitSettings({ s, reload }: { s: any; reload: () => void }) {
+function GitSettings({ s, reload }: { s: any; reload: (saved?: any) => void }) {
   const [g, setG] = useState({ ...s.git });
   const [log, setLog] = useState<string[]>([]);
   const logRef = useRef<HTMLTextAreaElement>(null);
@@ -325,7 +325,7 @@ function GitSettings({ s, reload }: { s: any; reload: () => void }) {
   useEffect(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [log]);
-  const save = async () => { await api.putSettings({ git: g }); await reload(); append([t('Saved git settings')]); };
+  const save = async () => { await reload(await api.putSettings({ git: g })); append([t('Saved git settings')]); };
   const run = async (fn: () => Promise<any>, label: string) => {
     append([`${label}…`]);
     try {
@@ -623,7 +623,7 @@ function Appearance({ s }: { s: any }) {
   );
 }
 
-function AccountSettings({ s, reload }: { s: any; reload: () => void }) {
+function AccountSettings({ s, reload }: { s: any; reload: (saved?: any) => void }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');

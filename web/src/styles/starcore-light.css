@@ -344,6 +344,7 @@
 }
 
 .halo-theme.theme-light .tab-new {
+  margin-top: 3px; /* same as .tab's margin + border, so icons sit on the title line */
   color: var(--sc-muted);
   border-radius: 8px;
 }

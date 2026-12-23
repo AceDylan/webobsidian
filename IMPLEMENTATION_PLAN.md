@@ -482,6 +482,7 @@ Cập nhật lần cuối: 2026-12-23 (Phase 44 — Starcore Light v1 enterprise
       origin Hub, kẹp 0–4000) ⇒ thanh lấy giá trị lớn hơn. Test `web/test/hub-keyboard.test.ts`.
 
 ### Nhật ký tiến độ
+- 2026-12-23 (Phase 44, 上线后复查): M44.5 已上线并核对；标签栏左右按钮与标签文字中线对齐（桌面 / 折叠屏 23px、手机 25px 完全重合）；设置保存成功但刷新失败时，切换分类不再显示旧值。类型检查、web 110/110 与 server 单测通过，样例库副本浏览器实测通过。
 - 2026-12-23 (Phase 44, 审阅修复第 1 轮): 已勾选复选框恢复靛蓝底白勾；模式按钮/命令面板输入框/搜索折叠按钮焦点描边可见且不被裁剪；设置弹窗去掉容器黑框并循环 Tab 焦点；触屏与窄屏关闭片头/跃迁/淡入；保存后刷新失败保留表单、提示与 Git 日志；登录错误图标对齐；文件树焦点移动只重渲染相关行。类型检查与 129/129 单测、样例库副本浏览器复测通过。
 - 2026-12-23 (Phase 44): Starcore Light v1 浅色企业界面升级（PRD 2.12 / FR-24），统一 `.halo-theme.theme-light` 令牌与工作区/文件树/标签栏/分屏活动窗格/预览/搜索/设置/日光星图样式，收敛浅色电影层并补齐单停靠点键盘漫游与状态图标配对。类型检查与 128/128 单测、6 视口 15 项浏览器验证通过；M44.5 留由协作台统一发布。
 - 2026-12-20 (Phase 39): bỏ 「关系图」 Pixi (tab graph chỉ còn 星图; gỡ `pixi.js`, `d3-force`, `graphMode`/`graphSettings`), thêm lõi sao tĩnh cho vùng ghi chú, đường sáng header, chấm status bar và launcher trống (PRD 2.7 / FR-19). Chi tiết ở Phase 39.
@@ -1517,6 +1518,7 @@ Cập nhật lần cuối: 2026-12-23 (Phase 44 — Starcore Light v1 enterprise
 - [x] M44.2 Restrained daylight cinematic layer & indigo daylight galaxy (`cinematic.css`, `galaxy.css`, `galaxyPalette.ts`).
 - [x] M44.3 Component interaction, roving keyboard accessibility, Settings close/Esc/retry & icon-paired semantic statuses (`Icon`, `Workspace`, `FileTree`, `SearchPanel`, `Settings`, `Login`, `ForceChangePassword`, `NoteNotice`, `rovingFocus.ts`, `i18n.ts`).
 - [x] M44.4 Typecheck, targeted unit tests (`starcore-light.test.ts`, `roving-focus.test.ts`) & sample-vault multi-viewport browser checks.
-- [ ] M44.5 CI image build & production deployment (left unchecked; unified release handled by team coordinator).
+- [x] M44.5 CI image build & production deployment (`1effedb`, deployed by the team coordinator).
+- [x] M44.6 Follow-up: tab-bar controls centred on the tab title line; saved settings survive a failed post-save refresh (the PUT response is applied first).
 - Tests: `npm run typecheck` (server + web) clean; unit tests 128/128 (web 109 + server 19); headless Chromium CDP on a temp copy of `sample-vault`: all 15 scenarios (9 `--sc-*` tokens, pure white note pane without `editor-area::before` bg, `.tree-row.active.selected`, single-tabstop tree/tab roving focus + 2px focus ring, split `.pane.is-active` + `PageDown` scroll, shortcuts, search normal/empty/500+Retry, Settings 500+Retry/validation icon/Esc layering/IME, canvas+rename keyboard non-interference, 409 save conflict notice, empty launcher & reduced motion, daylight galaxy, 6 viewports `390×844` / `373×843` / `771×835` / `835×771` / `1024×768` / `1440×900` zero overflow, Hub `#hub_theme=light` iframe keeping `ui.theme=neural`, and 100% baseline match on `halo-dark`/`obsidian-light`/`obsidian-dark`/`neural`). Screenshots in `.halo/screenshots/`.
 - Review round 1 re-verification: typecheck clean; unit tests 129/129 (web 110 + server 19); headless Chromium on a temp copy of `sample-vault` (1440×900, touch 771×835 and 390×844): checked/unchecked task boxes in live, reading and split preview, focus rings, Settings focus trap and post-save refresh failure, boot/warp/fade off on touch, single tree tab stop after collapse-all, ArrowDown in a 3000-file folder 29–102 ms (dev build).
