@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, type TreeSort } from '../lib/store';
 import { api, type TreeNode } from '../lib/api';
 import { pruneDescendants } from '../lib/tree';
 import { pathToUrl } from '../lib/urlsync';
+import { rovingIndex } from '../lib/rovingFocus';
 import Icon from './Icon';
 import { t } from '../lib/i18n';
 
@@ -104,14 +105,39 @@ async function moveItemsTo(paths: string[], targetDir: string): Promise<void> {
   if (moved > 1) notify(`Moved ${moved} items`);
 }
 
-/** Visible tree rows in display order — used to resolve a Shift-click range. */
+/** Visible tree rows in display order — used for Shift-click range and keyboard roving focus. */
 function visibleOrder(): string[] {
   return [...document.querySelectorAll<HTMLElement>('.tree-row[data-path]')]
     .map((el) => el.dataset.path!)
     .filter(Boolean);
 }
 
-function Node({ node, depth }: { node: TreeNode; depth: number }) {
+/** Pure traversal of currently rendered tree paths so the single Tab stop never vanishes. */
+function visibleTreePaths(root: TreeNode | null, expanded: string[]): string[] {
+  if (!root?.children?.length) return [];
+  const openSet = new Set(expanded);
+  const out: string[] = [];
+  const walk = (nodes: TreeNode[]) => {
+    for (const n of nodes) {
+      out.push(n.path);
+      if (n.type === 'folder' && openSet.has(n.path) && n.children?.length) walk(n.children);
+    }
+  };
+  walk(root.children);
+  return out;
+}
+
+function Node({
+  node,
+  depth,
+  tabStopPath,
+  onFocusPath,
+}: {
+  node: TreeNode;
+  depth: number;
+  tabStopPath: string | null;
+  onFocusPath: (path: string) => void;
+}) {
   const expanded = useStore((s) => s.expanded);
   const toggleFolder = useStore((s) => s.toggleFolder);
   const open = expanded.includes(node.path); // persisted across reloads
@@ -143,6 +169,13 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
   const editing = renamingPath === node.path;
   const isCut = clipboard?.mode === 'cut' && clipboard.path === node.path;
 
+  const activateRow = () => {
+    setSelected([node.path]);
+    setSelectAnchor(node.path);
+    if (isFolder) toggleFolder(node.path);
+    else openFile(node.path);
+  };
+
   // Click selection: plain = single (+open/toggle), Cmd/Ctrl = toggle one,
   // Shift = range from the anchor across the visible rows (like Obsidian/Finder).
   const onRowClick = (e: React.MouseEvent) => {
@@ -166,10 +199,54 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
       }
       return;
     }
-    setSelected([node.path]);
-    setSelectAnchor(node.path);
-    if (isFolder) toggleFolder(node.path);
-    else openFile(node.path);
+    activateRow();
+  };
+
+  const focusRow = (path: string) => {
+    onFocusPath(path);
+    document.querySelector<HTMLElement>(`.tree-row[data-path="${CSS.escape(path)}"]`)?.focus();
+  };
+
+  const onRowKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget || editing || e.ctrlKey || e.metaKey || e.altKey) return;
+    const order = visibleOrder();
+    const next = rovingIndex(order.length, order.indexOf(node.path), e.key, 'y');
+    if (next !== null) {
+      e.preventDefault();
+      e.stopPropagation();
+      const target = order[next];
+      if (target) focusRow(target);
+      return;
+    }
+    if (e.key === 'ArrowRight') {
+      if (isFolder) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!open) toggleFolder(node.path);
+        else if (node.children?.length) focusRow(node.children[0].path);
+      }
+      return;
+    }
+    if (e.key === 'ArrowLeft') {
+      if (isFolder && open) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleFolder(node.path);
+      } else {
+        const parent = parentDir(node.path);
+        if (parent) {
+          e.preventDefault();
+          e.stopPropagation();
+          focusRow(parent);
+        }
+      }
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      activateRow();
+    }
   };
 
   const doDeleteMany = async () => {
@@ -332,14 +409,20 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
 
   if (isFolder) {
     return (
-      <div className="tree-item">
+      <div className="tree-item" role="none">
         <div
+          role="treeitem"
+          aria-expanded={open}
+          aria-selected={isSelected}
+          tabIndex={tabStopPath === node.path ? 0 : -1}
           className={`tree-row folder ${isSelected ? 'selected' : ''} ${dropping ? 'drop-target' : ''}`}
           style={isCut ? { opacity: 0.5 } : undefined}
           data-path={node.path}
           draggable
           onDragStart={onDragStart}
           onClick={onRowClick}
+          onFocus={() => onFocusPath(node.path)}
+          onKeyDown={onRowKeyDown}
           onContextMenu={onContext}
           onDragOver={(e) => { e.preventDefault(); setDropping(true); }}
           onDragLeave={() => setDropping(false)}
@@ -355,9 +438,9 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
           )}
         </div>
         {open && (
-          <div className="tree-children">
+          <div className="tree-children" role="group">
             {(node.children ?? []).map((c) => (
-              <Node key={c.path} node={c} depth={depth + 1} />
+              <Node key={c.path} node={c} depth={depth + 1} tabStopPath={tabStopPath} onFocusPath={onFocusPath} />
             ))}
           </div>
         )}
@@ -367,14 +450,20 @@ function Node({ node, depth }: { node: TreeNode; depth: number }) {
 
   const fi = fileIcon(node);
   return (
-    <div className="tree-item">
+    <div className="tree-item" role="none">
       <div
+        role="treeitem"
+        aria-selected={isSelected}
+        aria-current={activePath === node.path ? 'page' : undefined}
+        tabIndex={tabStopPath === node.path ? 0 : -1}
         className={`tree-row ${activePath === node.path ? 'active' : ''} ${isSelected ? 'selected' : ''} ${dropping ? 'drop-target' : ''}`}
         style={isCut ? { opacity: 0.5 } : undefined}
         data-path={node.path}
         draggable
         onDragStart={onDragStart}
         onClick={onRowClick}
+        onFocus={() => onFocusPath(node.path)}
+        onKeyDown={onRowKeyDown}
         onContextMenu={onContext}
         // A file is a valid drop target too: dropping onto it moves the dragged
         // item into the file's parent folder (Obsidian behaviour). Without this,
@@ -454,7 +543,15 @@ export default function FileTree() {
   const newFolder = useStore((s) => s.newFolder);
   const activePath = useStore((s) => s.activePath);
   const autoReveal = useStore((s) => s.autoReveal);
+  const expanded = useStore((s) => s.expanded);
   const setExpanded = useStore((s) => s.setExpanded);
+  const [focusedPath, setFocusedPath] = useState<string | null>(null);
+  const visiblePaths = useMemo(() => visibleTreePaths(tree, expanded), [tree, expanded]);
+  const tabStopPath =
+    (focusedPath && visiblePaths.includes(focusedPath) ? focusedPath : null) ??
+    (activePath && visiblePaths.includes(activePath) ? activePath : null) ??
+    visiblePaths[0] ??
+    null;
 
   // Auto-reveal: when enabled, expand ancestors of the active file + scroll to it.
   useEffect(() => {
@@ -552,6 +649,8 @@ export default function FileTree() {
     );
   return (
     <div
+      role="tree"
+      aria-label={t('File explorer')}
       onDragOver={(e) => e.preventDefault()}
       onDrop={onRootDrop}
       onContextMenu={onRootContext}
@@ -560,7 +659,7 @@ export default function FileTree() {
       style={{ minHeight: '100%' }}
     >
       {tree.children.map((c) => (
-        <Node key={c.path} node={c} depth={0} />
+        <Node key={c.path} node={c} depth={0} tabStopPath={tabStopPath} onFocusPath={setFocusedPath} />
       ))}
     </div>
   );

@@ -193,22 +193,26 @@ h4.galaxy-kicker { margin: 18px 0 8px; }
   .galaxy.is-branch .galaxy-card.on, .galaxy-telemetry i { animation: none; }
 }
 
-/* Daylight (Halo light, FR-21): ink on pearl. The canvas has its own day palette (galaxyPalette.ts) and
-   folder colours arrive darkened (dayColor); here the DOM around it gets white glass and navy text. */
+/* Daylight (Halo light, FR-21 / FR-24): Starcore Light v1 indigo ink on #F5F7FC. */
 .halo-theme.theme-light .galaxy {
-  --gx-1: #131a2e; --gx-2: #171f36; --gx-3: #1b2440; --gx-4: #1f2946; --gx-5: #2c3757; --gx-6: #2f3a59; --gx-7: #4a5675; --gx-8: #566182; --gx-9: #5d6889; --gx-10: #7a85a5;
-  --gx-line: 52 72 150; --gx-panel: 255 255 255; --gx-under: 255 255 255; --gx-gold: 99 102 241; --gx-toward: #141c3a; --gx-deep: #2b3a86; --gx-halo: #fff; --gx-link: rgb(91 111 174 / .5); --gx-scheme: light;
-  --gx-glass: rgb(255 255 255 / .94); --gx-edge: rgb(22 34 66 / .09);
-  --gx-lift: 0 1px 2px rgb(18 28 60 / .05), 0 12px 28px -14px rgb(18 28 60 / .2);
-  --c: #6f7fae;
+  --gx-1: #18233A; --gx-2: #18233A; --gx-3: #1E293B; --gx-4: #27344D; --gx-5: #33415C; --gx-6: #3B4963; --gx-7: #52627A; --gx-8: #52627A; --gx-9: #566680; --gx-10: #566680;
+  --gx-line: 67 56 202; --gx-panel: 255 255 255; --gx-under: 255 255 255; --gx-gold: 67 56 202; --gx-toward: #18233A; --gx-deep: #3730A3; --gx-halo: #FFFFFF; --gx-link: rgb(82 98 122 / .48); --gx-scheme: light;
+  --gx-glass: rgb(255 255 255 / .94); --gx-edge: #DCE4F0;
+  --gx-lift: 0 1px 2px rgb(24 35 58 / .05), 0 12px 28px -14px rgb(24 35 58 / .16);
+  --c: #4338CA;
   background:
-    radial-gradient(56% 60% at 46% 46%, rgb(196 212 255 / .38), transparent 72%),
-    #f7f9fd;
+    radial-gradient(56% 60% at 46% 46%, rgb(199 210 254 / .42), transparent 72%),
+    #F5F7FC;
 }
 .halo-theme.theme-light .galaxy::before { background-image: none; }
 .halo-theme.theme-light .galaxy::after { display: none; }
-.halo-theme.theme-light .galaxy-mark { border-color: rgb(47 91 224 / .28); background: radial-gradient(circle at 38% 34%, #fff 0 18%, #e6eeff 46%, #a9c0fb 78%, #8b9cf5); box-shadow: 0 4px 14px -4px rgb(79 70 229 / .45); }
-.halo-theme.theme-light .galaxy-telemetry i:not(.is-paused) { background: #16a34a; box-shadow: 0 0 6px rgb(22 163 74 / .6); }
-.halo-theme.theme-light .galaxy-card-orb::after { background: radial-gradient(circle at 34% 30%, #fff 0 10%, color-mix(in srgb, var(--c) 55%, #fff) 34%, var(--c) 82%); box-shadow: 0 2px 5px -1px var(--c); }
+.halo-theme.theme-light .galaxy-mark { border-color: rgb(67 56 202 / .28); background: radial-gradient(circle at 38% 34%, #FFFFFF 0 18%, #E0E7FF 48%, #A5B4FC 78%, #6366F1); box-shadow: 0 4px 14px -4px rgb(67 56 202 / .42); }
+.halo-theme.theme-light .galaxy-telemetry i:not(.is-paused) { background: #137238; box-shadow: 0 0 6px rgb(19 114 56 / .5); }
+.halo-theme.theme-light .galaxy-card-orb::after { background: radial-gradient(circle at 34% 30%, #FFFFFF 0 10%, color-mix(in srgb, var(--c) 55%, #FFFFFF) 34%, var(--c) 82%); box-shadow: 0 2px 5px -1px var(--c); }
 .halo-theme.theme-light .galaxy-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 16%, transparent); }
-.halo-theme.theme-light .galaxy-results { background: rgb(252 253 255 / .97); }
+.halo-theme.theme-light .galaxy-open { background: var(--sc-accent, #4338CA); border-color: var(--sc-accent, #4338CA); color: #FFFFFF; font-weight: 600; }
+.halo-theme.theme-light .galaxy-open:hover { background: var(--sc-accent-hover, #3730A3); border-color: var(--sc-accent-hover, #3730A3); box-shadow: 0 6px 16px -6px rgb(67 56 202 / .45); }
+.halo-theme.theme-light .galaxy-results { background: rgb(255 255 255 / .98); border-color: #DCE4F0; }
+.halo-theme.theme-light .galaxy :is(.galaxy-card, .galaxy-open, .galaxy-tags button, .galaxy-back, .galaxy-controls button):focus-visible { outline: 2px solid var(--sc-focus, #4338CA); outline-offset: 2px; }
+.halo-theme.theme-light .galaxy :is(.galaxy-row, .galaxy-related button, .galaxy-x, .galaxy-legend button, .galaxy-results button):focus-visible { outline: 2px solid var(--sc-focus, #4338CA); outline-offset: -2px; }
+.halo-theme.theme-light .galaxy-search:has(input:focus-visible) { border-color: var(--sc-focus, #4338CA); outline: 2px solid var(--sc-focus, #4338CA); outline-offset: 1px; }

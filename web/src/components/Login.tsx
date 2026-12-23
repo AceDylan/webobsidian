@@ -55,7 +55,14 @@ export default function Login({ onAuthed }: { onAuthed: () => void }) {
         </div>
         <h1>WebObsidian</h1>
         <p>{needSetup ? 'Set a master password to secure your vault' : 'Enter your password to unlock'}</p>
-        <div className="err">{err}</div>
+        <div className="err" role={err ? 'alert' : undefined}>
+          {err && (
+            <>
+              <Icon name="alert-circle" size={14} />
+              <span>{err}</span>
+            </>
+          )}
+        </div>
         <input
           className="text-input"
           type="password"

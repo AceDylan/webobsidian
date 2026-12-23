@@ -56,7 +56,14 @@ export default function ForceChangePassword() {
           You are signed in with the default password (<code>123456</code>). Choose a
           new password to secure your vault before continuing.
         </p>
-        <div className="err">{err}</div>
+        <div className="err" role={err ? 'alert' : undefined}>
+          {err && (
+            <>
+              <Icon name="alert-circle" size={14} />
+              <span>{err}</span>
+            </>
+          )}
+        </div>
         <input
           className="text-input"
           type="password"

@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore, GRAPH_PATH, type ContextMenuItem } from '../lib/store';
 import { api } from '../lib/api';
 import { captureUploadOrigin, insertPendingAttachment, uploadNoteImages, type PendingAttachment } from '../lib/noteAttachments';
+import { rovingIndex } from '../lib/rovingFocus';
 import Editor from './Editor';
 import Preview from './Preview';
 import GraphTab from './GraphTab';
@@ -76,6 +77,8 @@ export default function Workspace() {
   const splitContent = useStore((s) => s.splitContent);
   const closeSplit = useStore((s) => s.closeSplit);
   const [pending, setPending] = useState<PendingAttachment[]>([]);
+  const [activePane, setActivePane] = useState<'main' | 'split'>('main');
+  const [tabFocusPath, setTabFocusPath] = useState<string | null>(null);
   const editablePath = useStore(s => !s.noteLoading && s.activePath === s.contentPath && s.viewMode !== 'reading'
     && !s.draftOffer && !s.saveBlocked ? s.activePath : null);
   const notify = useStore((s) => s.notify);
@@ -285,6 +288,21 @@ export default function Workspace() {
   const item = pending[0];
   const dismiss = () => setPending(prev => prev.filter(p => p !== item));
 
+  useEffect(() => {
+    if (!splitPath) setActivePane('main');
+  }, [splitPath]);
+
+  useEffect(() => {
+    setTabFocusPath(activePath);
+  }, [activePath]);
+
+  const isSplit = Boolean(splitPath && activePath !== GRAPH_PATH);
+  const tabStopPath =
+    (tabFocusPath && tabs.some((tb) => tb.path === tabFocusPath) ? tabFocusPath : null) ??
+    (activePath && tabs.some((tb) => tb.path === activePath) ? activePath : null) ??
+    tabs[0]?.path ??
+    null;
+
   const tabsRef = useRef<HTMLDivElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
@@ -300,25 +318,50 @@ export default function Workspace() {
     return () => ro.disconnect();
   }, [activePath, tabs.length]);
 
+  const leftToggleLabel = isMobile ? t('Open menu') : t('Toggle left sidebar (⌘\\)');
+  const newNoteLabel = t('New note (⌘N)');
+  const rightToggleLabel = t('Toggle right sidebar');
+
   return (
     <div className="workspace">
       <div className="tab-bar">
-        <span
+        <button
+          type="button"
           className="tab-new tab-ctl"
-          role="button"
+          aria-label={leftToggleLabel}
           aria-expanded={drawers ? mobileDrawer === 'left' : undefined}
-          title={isMobile ? t('Open menu') : t('Toggle left sidebar (⌘\\)')}
+          title={leftToggleLabel}
           onClick={() => (drawers ? toggleDrawer('left') : toggleLeft())}
         >
           <Icon name={isMobile ? 'menu' : 'panel-left'} size={isMobile ? 20 : 16} />
-        </span>
-        <div className="tab-scroll" ref={tabsRef}>
+        </button>
+        <div className="tab-scroll" ref={tabsRef} role="tablist" aria-label={t('Open tabs')}>
           <span className="halo-tab-indicator" ref={indicatorRef} aria-hidden="true" />
-          {tabs.map((tab) => (
+          {tabs.map((tab, idx) => (
             <div
               key={tab.path}
+              role="tab"
+              aria-selected={activePath === tab.path}
+              tabIndex={tab.path === tabStopPath ? 0 : -1}
               className={`tab ${activePath === tab.path ? 'active' : ''}`}
               onClick={() => openFile(tab.path)}
+              onFocus={() => setTabFocusPath(tab.path)}
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return;
+                const next = rovingIndex(tabs.length, idx, e.key, 'x');
+                if (next !== null) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setTabFocusPath(tabs[next].path);
+                  tabsRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+                  return;
+                }
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  openFile(tab.path);
+                }
+              }}
               onAuxClick={(e) => e.button === 1 && closeTab(tab.path)}
               title={tab.path}
             >
@@ -342,23 +385,26 @@ export default function Workspace() {
             </div>
           ))}
         </div>
-        <span
+        <button
+          type="button"
           className="tab-new tab-ctl"
-          title={t('New note (⌘N)')}
+          aria-label={newNoteLabel}
+          title={newNoteLabel}
           onClick={() => newNote()}
         >
           <Icon name="plus" size={16} />
-        </span>
+        </button>
         <span className="grow" style={{ flex: 1 }} />
-        <span
+        <button
+          type="button"
           className="tab-new tab-ctl"
-          role="button"
+          aria-label={rightToggleLabel}
           aria-expanded={drawers ? mobileDrawer === 'right' : undefined}
-          title={t('Toggle right sidebar')}
+          title={rightToggleLabel}
           onClick={() => (drawers ? toggleDrawer('right') : toggleRight())}
         >
           <Icon name="panel-right" size={isMobile ? 20 : 16} />
-        </span>
+        </button>
       </div>
 
       {activePath && (
@@ -370,7 +416,7 @@ export default function Workspace() {
             <Icon name="arrow-right" size={18} />
           </button>
           <span className="grow" />
-          <span className="crumbs">
+          <span className="crumbs" title={activePath === GRAPH_PATH ? t('Graph view') : activePath}>
             {activePath === GRAPH_PATH
               ? <>{t('Graph view')}<ChromeLabel english="Galaxy" chinese="星图" /></>
               : activePath.split('/').map((seg, i) => (
@@ -455,12 +501,19 @@ export default function Workspace() {
           </div>
         )}
         {activePath && activePath !== GRAPH_PATH && activeIsFolder && (
-          <div className="pane main-pane">
+          <div
+            className={`pane main-pane${isSplit && activePane === 'main' ? ' is-active' : ''}`}
+            onPointerDownCapture={() => setActivePane('main')}
+            onFocusCapture={() => setActivePane('main')}
+          >
             <FolderView path={activePath} />
           </div>
         )}
         {activePath && activePath !== GRAPH_PATH && !activeIsFolder && (
-          <div className="pane main-pane"
+          <div
+            className={`pane main-pane${isSplit && activePane === 'main' ? ' is-active' : ''}`}
+            onPointerDownCapture={() => setActivePane('main')}
+            onFocusCapture={() => setActivePane('main')}
             onPasteCapture={e => handleImages(e, e.clipboardData.files)}
             onDropCapture={e => handleImages(e, e.dataTransfer.files)}
             onDragOver={e => { if (isMd && e.dataTransfer.types.includes('Files')) e.preventDefault(); }}>
@@ -468,9 +521,13 @@ export default function Workspace() {
           </div>
         )}
         {splitPath && activePath !== GRAPH_PATH && (
-          <div className="pane split-pane">
+          <div
+            className={`pane split-pane${isSplit && activePane === 'split' ? ' is-active' : ''}`}
+            onPointerDownCapture={() => setActivePane('split')}
+            onFocusCapture={() => setActivePane('split')}
+          >
             <div className="split-head">
-              <span className="crumbs">{splitPath}</span>
+              <span className="crumbs" title={splitPath}>{splitPath}</span>
               <span className="grow" />
               <button className="tool-btn" onClick={closeSplit} title={t('Close split')}>
                 <Icon name="x" size={16} />

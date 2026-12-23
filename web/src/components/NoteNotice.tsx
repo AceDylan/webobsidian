@@ -39,7 +39,7 @@ export default function NoteNotice() {
   if (blocked === 'conflict') {
     return (
       <div className="note-notice warn" role="alert" data-kind="conflict">
-        <Icon name="clock" size={15} />
+        <Icon name="alert-circle" size={15} />
         <span className="note-notice-text">
           {t('This note changed elsewhere. Your edits are kept here but are not saved.')}
         </span>
@@ -61,7 +61,7 @@ export default function NoteNotice() {
   if (blocked === 'error') {
     return (
       <div className="note-notice warn" role="alert" data-kind="error">
-        <Icon name="refresh-cw" size={15} />
+        <Icon name="alert-circle" size={15} />
         <span className="note-notice-text">{t('Saving failed. Your edits are kept on this device.')}</span>
         <span className="note-notice-actions">
           <button className="btn" onClick={() => void save()}>{t('Retry')}</button>

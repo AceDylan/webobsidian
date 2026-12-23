@@ -189,19 +189,23 @@ export default function SearchPanel() {
             onChange={(e) => setQ(e.target.value)}
           />
           <button
+            type="button"
             className={`search-icon-btn ${matchCase ? 'active' : ''}`}
+            aria-pressed={matchCase}
             title={t('Match case')}
             onClick={() => setMatchCase((v) => !v)}
           >
             Aa
           </button>
           {q && (
-            <button className="search-icon-btn" title={t('Clear')} onClick={() => setQ('')}>
+            <button type="button" className="search-icon-btn" title={t('Clear')} aria-label={t('Clear')} onClick={() => setQ('')}>
               <Icon name="x" size={15} />
             </button>
           )}
           <button
+            type="button"
             className={`search-icon-btn ${showOptions ? 'active' : ''}`}
+            aria-pressed={showOptions}
             title={t('Search options')}
             onClick={() => setShowOptions((v) => !v)}
           >
@@ -265,8 +269,9 @@ export default function SearchPanel() {
       <div className="search-results" ref={resultsRef} aria-busy={status === 'loading'}>
         {q.trim() && status === 'error' && (
           <div className="search-empty search-error" role="alert">
+            <Icon name="alert-circle" size={15} />
             <span>{failure ? t('Search failed: {message}', { message: failure }) : t('Search failed.')}</span>
-            <button className="btn secondary" onClick={() => setAttempt((n) => n + 1)}>{t('Retry')}</button>
+            <button type="button" className="btn secondary" onClick={() => setAttempt((n) => n + 1)}>{t('Retry')}</button>
           </div>
         )}
         {q.trim() && status === 'done' && hits.length === 0 && (

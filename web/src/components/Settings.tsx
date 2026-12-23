@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
 import { isFramed, isHubSession } from '../lib/hub';
@@ -12,33 +12,117 @@ export default function Settings() {
   const setOpen = useStore((s) => s.setSettings);
   const [section, setSection] = useState<Section>('vault');
   const [settings, setSettings] = useState<any>(null);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [loadError, setLoadError] = useState('');
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+
+  const loadSettings = useCallback(() => {
+    setLoadState('loading');
+    setLoadError('');
+    return api
+      .getSettings()
+      .then((s) => {
+        setSettings(s);
+        setLoadState('ready');
+      })
+      .catch((e) => {
+        setLoadError(e instanceof Error ? e.message : '');
+        setLoadState('error');
+      });
+  }, []);
 
   useEffect(() => {
-    if (open) api.getSettings().then(setSettings).catch(() => {});
+    if (open) void loadSettings();
+  }, [open, loadSettings]);
+
+  // Move focus into the dialog when opened and return it to the trigger when closed.
+  useEffect(() => {
+    if (!open) return;
+    prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogRef.current?.focus();
+    return () => {
+      const prev = prevFocusRef.current;
+      prevFocusRef.current = null;
+      if (prev && prev.isConnected) prev.focus();
+    };
   }, [open]);
+
+  // Capture-phase Escape: yield to IME composition and stacked CommandPalette,
+  // and stop propagation so a single Escape never closes a mobile drawer underneath.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (e.isComposing || e.keyCode === 229) return;
+      if (useStore.getState().paletteOpen) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open, setOpen]);
 
   if (!open) return null;
 
+  const needsSettings = section === 'vault' || section === 'git' || section === 'appearance' || section === 'account';
+
   return (
     <div className="modal-bg" onClick={() => setOpen(false)}>
-      <div className="modal settings-modal" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        className="modal settings-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('Settings')}
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="settings-layout">
           <div className="settings-nav">
             {(['vault', 'git', 'api', 'sharing', 'plugins', 'appearance', 'account', 'about'] as Section[]).map((s) => (
-              <button key={s} className={section === s ? 'active' : ''} onClick={() => setSection(s)}>
+              <button type="button" key={s} className={section === s ? 'active' : ''} onClick={() => setSection(s)}>
                 {t(labels[s])}
               </button>
             ))}
           </div>
-          <div className="settings-content">
-            {settings && section === 'vault' && <VaultSettings s={settings} reload={() => api.getSettings().then(setSettings)} />}
-            {settings && section === 'git' && <GitSettings s={settings} reload={() => api.getSettings().then(setSettings)} />}
-            {section === 'api' && <ApiKeys />}
-            {section === 'sharing' && <Shares />}
-            {section === 'plugins' && <Plugins />}
-            {settings && section === 'appearance' && <Appearance s={settings} />}
-            {section === 'account' && <AccountSettings s={settings} reload={() => api.getSettings().then(setSettings)} />}
-            {section === 'about' && <About />}
+          <div className="settings-main">
+            <div className="settings-bar">
+              <button
+                type="button"
+                className="tool-btn settings-close"
+                title={t('Close')}
+                aria-label={t('Close')}
+                onClick={() => setOpen(false)}
+              >
+                <Icon name="x" size={18} />
+              </button>
+            </div>
+            <div className="settings-content">
+              {needsSettings && loadState === 'error' ? (
+                <div className="status-msg is-error" role="alert">
+                  <Icon name="alert-circle" size={16} />
+                  <span style={{ flex: 1 }}>
+                    {loadError ? t('Failed to load settings: {message}', { message: loadError }) : t('Failed to load settings.')}
+                  </span>
+                  <button type="button" className="btn secondary" onClick={() => void loadSettings()}>{t('Retry')}</button>
+                </div>
+              ) : needsSettings && !settings ? (
+                <div style={{ color: 'var(--text-faint)' }}>{t('Loading…')}</div>
+              ) : (
+                <>
+                  {settings && section === 'vault' && <VaultSettings s={settings} reload={loadSettings} />}
+                  {settings && section === 'git' && <GitSettings s={settings} reload={loadSettings} />}
+                  {section === 'api' && <ApiKeys />}
+                  {section === 'sharing' && <Shares />}
+                  {section === 'plugins' && <Plugins />}
+                  {settings && section === 'appearance' && <Appearance s={settings} />}
+                  {settings && section === 'account' && <AccountSettings s={settings} reload={loadSettings} />}
+                  {section === 'about' && <About />}
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -110,7 +194,12 @@ function VaultSettings({ s, reload }: { s: any; reload: () => void }) {
           ))}
         </div>
       )}
-      {browser?.error && <div style={{ color: '#e5534b' }}>{browser.error}</div>}
+      {browser?.error && (
+        <div className="status-msg is-error" role="alert">
+          <Icon name="alert-circle" size={15} />
+          <span>{browser.error}</span>
+        </div>
+      )}
       <Row
         name={t('When deleting a file')}
         desc={t('Move to .trash keeps a recoverable copy (Open trash to restore). Permanently delete removes it immediately.')}
@@ -205,7 +294,7 @@ function GitSettings({ s, reload }: { s: any; reload: () => void }) {
           style={{
             width: '100%', height: 200, boxSizing: 'border-box', resize: 'vertical',
             background: 'var(--bg-primary)', color: 'var(--text-normal)',
-            border: '1px solid var(--bg-modifier-border, #444)', borderRadius: 6, padding: 10,
+            border: '1px solid var(--bg-modifier-border)', borderRadius: 6, padding: 10,
             fontFamily: 'var(--font-monospace, monospace)', fontSize: 12, lineHeight: 1.5, whiteSpace: 'pre',
           }}
         />
@@ -362,13 +451,19 @@ function Shares() {
 function Plugins() {
   const [plugins, setPlugins] = useState<any[]>([]);
   const [repo, setRepo] = useState('');
-  const [msg, setMsg] = useState('');
+  const [msg, setMsg] = useState<{ kind: 'info' | 'success' | 'error'; text: string } | null>(null);
   const load = () => api.listPlugins().then((r) => setPlugins(r.plugins)).catch(() => {});
   useEffect(() => { load(); }, []);
   const install = async () => {
-    setMsg(t('Installing…'));
-    try { await api.installPlugin(repo); setMsg(t('Installed ✓')); setRepo(''); await load(); }
-    catch (e: any) { setMsg(t('Error: {message}', { message: e.message })); }
+    setMsg({ kind: 'info', text: t('Installing…') });
+    try {
+      await api.installPlugin(repo);
+      setMsg({ kind: 'success', text: t('Installed ✓') });
+      setRepo('');
+      await load();
+    } catch (e: any) {
+      setMsg({ kind: 'error', text: t('Error: {message}', { message: e.message }) });
+    }
   };
   return (
     <div>
@@ -379,7 +474,16 @@ function Plugins() {
           <button className="btn" onClick={install}>{t('Install')}</button>
         </span>
       </Row>
-      {msg && <div style={{ color: 'var(--text-muted)', margin: '6px 0' }}>{msg}</div>}
+      {msg && (
+        <div
+          className={`status-msg${msg.kind === 'error' ? ' is-error' : msg.kind === 'success' ? ' is-success' : ''}`}
+          role={msg.kind === 'error' ? 'alert' : 'status'}
+        >
+          {msg.kind === 'error' && <Icon name="alert-circle" size={15} />}
+          {msg.kind === 'success' && <Icon name="check" size={15} />}
+          <span>{msg.text}</span>
+        </div>
+      )}
       <div style={{ marginTop: 12 }}>
         {plugins.length === 0 && <div style={{ color: 'var(--text-faint)' }}>{t('No plugins installed in .obsidian/plugins')}</div>}
         {plugins.map((p) => (
@@ -420,7 +524,7 @@ function Appearance({ s }: { s: any }) {
           <option value="obsidian-light">{t('Obsidian Light')}</option>
         </select>
       </Row>
-      <Row name={t('Cinematic effects')} desc={t('Boot title card, note scan-in, projector dialogs and the galaxy warp. Never with reduced motion or a light theme.')}>
+      <Row name={t('Cinematic effects')} desc={t('Boot title card, subtle transitions, empty-state star orbit and galaxy warp. Disabled with reduced motion or Obsidian themes.')}>
         <select className="text-input" value={effects} onChange={(e) => saveEffects(e.target.value)}>
           <option value="cinematic">{t('Cinematic')}</option>
           <option value="calm">{t('Calm')}</option>
@@ -491,8 +595,18 @@ function AccountSettings({ s, reload }: { s: any; reload: () => void }) {
         <input className="text-input" type="password" style={{ width: 240 }} value={confirm}
           onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
       </Row>
-      {err && <div style={{ color: '#e5534b', margin: '6px 0' }}>{err}</div>}
-      {msg && <div style={{ color: 'var(--text-accent, #4caf50)', margin: '6px 0' }}>{msg}</div>}
+      {err && (
+        <div className="status-msg is-error" role="alert">
+          <Icon name="alert-circle" size={15} />
+          <span>{err}</span>
+        </div>
+      )}
+      {msg && (
+        <div className="status-msg is-success" role="status">
+          <Icon name="check" size={15} />
+          <span>{msg}</span>
+        </div>
+      )}
       <button className="btn" onClick={save} disabled={busy || !current || !next}>
         {busy ? t('Saving…') : t('Change password')}
       </button>

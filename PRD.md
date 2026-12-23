@@ -1,7 +1,8 @@
 # PRD — WebObsidian
 
 > Product Requirements Document
-> Phiên bản: 2.11 · Cập nhật: 2026-12-22 · Trạng thái: Draft
+> Phiên bản: 2.12 · Cập nhật: 2026-12-23 · Trạng thái: Draft
+> Changelog 2.12 (theo yêu cầu người dùng — Starcore Light v1 enterprise UI upgrade): see **FR-24**. Upgrades Halo light (`.halo-theme.theme-light`) to the cross-project Starcore Light v1 visual tokens (`--sc-*`), adds an active split-pane hairline boundary, restrained active-document selection, distraction-free white note surfaces, unified 2px keyboard focus rings, icon-paired semantic statuses, single-tabstop roving keyboard navigation for the file tree and tab bar, and Escape/close-button dismissal for Settings.
 > Changelog 2.11 (theo yêu cầu người dùng — "圆心没对齐中间这个星核"): see **FR-23**. The Hub's light ring and the app's own entrance flash are centred on the galaxy's core.
 > Changelog 2.10 (theo yêu cầu người dùng — "优化相关服务的浅色展示"): see **FR-22**. Halo light takes the porcelain palette shared by the Hub, chat, monitor and gateway.
 > Changelog 2.9 (theo yêu cầu người dùng — "笔记的知识星图需要优化"): see **FR-21**. The daylight galaxy is no longer the night scene inverted: it has its own palette for the star, planets, conduits, folder colours and glass.
@@ -683,6 +684,7 @@ GET    /api/v1/tags
 - With a folder open the search box takes the room of the hidden readout (all themes); it used to shrink until its text was cut.
 
 ## FR-22 — One light palette across the Hub's services (2026-12-22, PRD 2.10)
+(Colours superseded by FR-24.)
 - Halo light uses the values the Hub, chat, monitor and gateway share: ground `#f5f7fc`, white sheets, hairline `rgb(22 34 66 / .09)`, ink text `#15171e` / `#434a5c` / `#586074`, and one accent, ion blue `#2f5be0`. Colour is kept for folder colours and status.
 - Reading and writing surfaces are plain white: no grid, no ray fan, no star specks behind the text; one faint glow stays in the top-right corner.
 - The galaxy keeps its geometry and motion; the core, disk, rays and HUD use one blue–indigo family (`DAY` in `galaxyPalette.ts`), so the folder colours are the only other hues.
@@ -693,3 +695,11 @@ GET    /api/v1/tags
 - `wait` (≤ 1500 ms) covers a frame that was just shown or a galaxy still mounting; a place counts once it held for two looks. With a note open the answer is immediate.
 - The entrance flash (`.fx-warp`) grows from the same point; without a galaxy it stays in the middle of the frame.
 - A hidden frame keeps its last layout, so on return the core is already in place instead of gliding there.
+
+## FR-24 — Starcore Light v1 enterprise UI upgrade (2026-12-23, PRD 2.12)
+- Scope: `.halo-theme.theme-light` (covering `halo-light`, `halo-system` in light mode, and light Bookmark Hub embed for `neural` / `system`). Supersedes FR-22's ion-blue palette (`#2f5be0` / `#15171e` / `#434a5c` / `#e6e9f1`) and its top-right glow behind the note pane.
+- Shared visual tokens (Starcore Light v1, no shared runtime code or remote CSS): `--sc-bg: #F5F7FC`, `--sc-surface: #FFFFFF`, `--sc-text: #18233A`, `--sc-muted: #52627A`, `--sc-border: #DCE4F0`, `--sc-accent: #4338CA`, `--sc-focus: #4338CA`, `--sc-radius-card: 16px`, `--sc-radius-control: 10px`, spacing scale `4/8/12/16/24/32px`. Primary buttons use `#4338CA` with white text (`#3730A3` hover); semantic and syntax/callout colours keep their hues darkened to WCAG AA (≥4.5:1) on light surfaces.
+- Workspace hierarchy & distraction-free reading/writing: chrome (ribbon, sidebars, tab bar) sits on opaque `#F5F7FC` separated by `1px solid #DCE4F0` hairlines from pure `#FFFFFF` editor and preview panes. Split view marks the active pane (`.pane.is-active`, split-only) with a 2px top indigo hairline that persists when focus moves to chrome. The active document row (`.tree-row.active`, including `.active.selected`) uses a restrained tinted fill and 2px left bar without breathing animation.
+- Narrowed cinematic layer under Halo light (refines FR-16 / FR-19 / FR-20): no scan beam (`.fx-scan`), no chromatic dispersion on note switch (replaced by a 180ms opacity fade), no looping chrome animations (ribbon light rail, active-tab glint, tree-row breathe, status pulse), no modal HUD corner brackets or bright projection flash, no `backdrop-filter` glass over chrome, and no Hub warp flash when no galaxy is on screen (`.fx-warp:not(.is-core)`). Star orbit and subtle glow appear only on the view header hairline, empty-state launcher (`.editor-area:has(> .empty-state)`), login card top hairline, daylight galaxy (indigo `DAY` palette with `paper: #f5f7fc`), and active feedback; decorative animation turns off under `prefers-reduced-motion: reduce`, `(max-width: 767px)`, and `(hover: none) and (pointer: coarse)`.
+- Keyboard accessibility, semantic states & narrow viewports: unified `2px solid var(--sc-focus)` `:focus-visible` outlines across Halo light controls; status/error/success messages pair semantic colour with icons (`alert-circle` / `check`); single-tabstop roving keyboard navigation for the file tree (`↑/↓/←/→/Home/End/Enter/Space`) and tab bar (`←/→/Home/End/Enter/Space`) with native `<button>` tab-bar controls; Settings adds a dedicated top close bar, capture-phase `Escape` dismissal (yielding to IME composition and stacked command palette, blocking drawer leak), focus restoration, and load-failure retry; header breadcrumbs keep the note name intact while shrinking parent segments first.
+- Dark themes (`neural`, `halo-dark`, `obsidian-dark`), native `obsidian-light`, existing theme IDs, preference persistence, API surface, server storage, `desktop/` shell, and `sample-vault/` content remain unchanged.
