@@ -47,7 +47,6 @@ export default function Settings() {
   const refreshSettings = useCallback(() => {
     const id = ++reqIdRef.current;
     setRefreshing(true);
-    setRefreshError(null);
     return api
       .getSettings()
       .then((s) => {

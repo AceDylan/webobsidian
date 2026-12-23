@@ -574,9 +574,11 @@ export default function FileTree() {
   if (tabStopStore.current === null && tabStopPath !== null) {
     tabStopStore.current = tabStopPath;
   }
+  // No deps on purpose: focus moves the store without a render, so an unchanged tabStopPath may still
+  // differ from the store (e.g. the focused row was collapsed away). set() is a no-op when equal.
   useLayoutEffect(() => {
     tabStopStore.set(tabStopPath);
-  }, [tabStopStore, tabStopPath]);
+  });
 
   const onFocusPath = useCallback(
     (path: string) => {
