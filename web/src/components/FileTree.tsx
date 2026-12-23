@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore, type TreeSort } from '../lib/store';
 import { api, type TreeNode } from '../lib/api';
 import { pruneDescendants } from '../lib/tree';
@@ -127,47 +127,61 @@ function visibleTreePaths(root: TreeNode | null, expanded: string[]): string[] {
   return out;
 }
 
-function Node({
+/** Lightweight external store so only the 2 rows whose Tab-stop boolean flips re-render on arrow keys. */
+class TabStopStore {
+  current: string | null = null;
+  private listeners = new Set<() => void>();
+  subscribe = (cb: () => void) => {
+    this.listeners.add(cb);
+    return () => {
+      this.listeners.delete(cb);
+    };
+  };
+  set(next: string | null) {
+    if (this.current === next) return;
+    this.current = next;
+    for (const cb of this.listeners) cb();
+  }
+}
+
+const Node = memo(function Node({
   node,
   depth,
-  tabStopPath,
+  tabStopStore,
   onFocusPath,
 }: {
   node: TreeNode;
   depth: number;
-  tabStopPath: string | null;
+  tabStopStore: TabStopStore;
   onFocusPath: (path: string) => void;
 }) {
-  const expanded = useStore((s) => s.expanded);
+  const isFolder = node.type === 'folder';
   const toggleFolder = useStore((s) => s.toggleFolder);
-  const open = expanded.includes(node.path); // persisted across reloads
+  const open = useStore((s) => isFolder && s.expanded.includes(node.path)); // persisted across reloads
   const [dropping, setDropping] = useState(false);
-  const activePath = useStore((s) => s.activePath);
+  const isActive = useStore((s) => !isFolder && s.activePath === node.path);
   const openFile = useStore((s) => s.openFile);
   const openToSide = useStore((s) => s.openToSide);
   const loadTree = useStore((s) => s.loadTree);
   const closeTab = useStore((s) => s.closeTab);
   const openContextMenu = useStore((s) => s.openContextMenu);
   const setMovePath = useStore((s) => s.setMovePath);
-  const clipboard = useStore((s) => s.clipboard);
   const setClipboard = useStore((s) => s.setClipboard);
   const newNote = useStore((s) => s.newNote);
   const newCanvas = useStore((s) => s.newCanvas);
   const newFolder = useStore((s) => s.newFolder);
-  const renamingPath = useStore((s) => s.renamingPath);
+  const editing = useStore((s) => s.renamingPath === node.path);
   const setRenamingPath = useStore((s) => s.setRenamingPath);
   const toggleBookmark = useStore((s) => s.toggleBookmark);
-  const bookmarks = useStore((s) => s.bookmarks);
   const notify = useStore((s) => s.notify);
   const setShareDialog = useStore((s) => s.setShareDialog);
-  const shares = useStore((s) => s.shares);
   const isSelected = useStore((s) => s.selected.includes(node.path));
   const setSelected = useStore((s) => s.setSelected);
   const setSelectAnchor = useStore((s) => s.setSelectAnchor);
-
-  const isFolder = node.type === 'folder';
-  const editing = renamingPath === node.path;
-  const isCut = clipboard?.mode === 'cut' && clipboard.path === node.path;
+  const isCut = useStore((s) => s.clipboard?.mode === 'cut' && s.clipboard.path === node.path);
+  const isShared = useStore((s) => !isFolder && s.shares.some((sh) => sh.path === node.path && sh.enabled));
+  const isBookmarked = useStore((s) => !isFolder && s.bookmarks.includes(node.path));
+  const isTabStop = useSyncExternalStore(tabStopStore.subscribe, () => tabStopStore.current === node.path);
 
   const activateRow = () => {
     setSelected([node.path]);
@@ -349,6 +363,7 @@ function Node({
     }
     // Right-clicking outside the selection collapses it onto this single row.
     if (!sel.includes(node.path)) { setSelected([node.path]); setSelectAnchor(node.path); }
+    const { clipboard: clip, bookmarks: bms } = useStore.getState();
     const items = isFolder
       ? [
           { label: t('New note'), onClick: () => newNote(node.path) },
@@ -357,7 +372,7 @@ function Node({
           { label: '', separator: true },
           { label: t('Copy'), onClick: doClipboard('copy') },
           { label: t('Cut'), onClick: doClipboard('cut') },
-          ...(clipboard ? [{ label: t('Paste'), onClick: doPaste }] : []),
+          ...(clip ? [{ label: t('Paste'), onClick: doPaste }] : []),
           { label: '', separator: true },
           { label: t('Rename…'), onClick: doRename },
           { label: t('Move folder to…'), onClick: doMove },
@@ -370,7 +385,7 @@ function Node({
           { label: t('Open'), onClick: () => openFile(node.path) },
           { label: t('Open to the right'), onClick: () => openToSide(node.path) },
           { label: '', separator: true },
-          { label: bookmarks.includes(node.path) ? t('Remove bookmark') : t('Bookmark'), onClick: () => toggleBookmark(node.path) },
+          { label: bms.includes(node.path) ? t('Remove bookmark') : t('Bookmark'), onClick: () => toggleBookmark(node.path) },
           ...(/\.(md|markdown|canvas)$/i.test(node.path)
             ? [{ label: t('Share…'), icon: 'globe', onClick: () => setShareDialog(node.path) }]
             : []),
@@ -378,7 +393,7 @@ function Node({
           { label: '', separator: true },
           { label: t('Copy'), onClick: doClipboard('copy') },
           { label: t('Cut'), onClick: doClipboard('cut') },
-          ...(clipboard ? [{ label: t('Paste'), onClick: doPaste }] : []),
+          ...(clip ? [{ label: t('Paste'), onClick: doPaste }] : []),
           { label: '', separator: true },
           { label: t('Rename…'), onClick: doRename },
           { label: t('Move file to…'), onClick: doMove },
@@ -414,7 +429,7 @@ function Node({
           role="treeitem"
           aria-expanded={open}
           aria-selected={isSelected}
-          tabIndex={tabStopPath === node.path ? 0 : -1}
+          tabIndex={isTabStop ? 0 : -1}
           className={`tree-row folder ${isSelected ? 'selected' : ''} ${dropping ? 'drop-target' : ''}`}
           style={isCut ? { opacity: 0.5 } : undefined}
           data-path={node.path}
@@ -440,7 +455,7 @@ function Node({
         {open && (
           <div className="tree-children" role="group">
             {(node.children ?? []).map((c) => (
-              <Node key={c.path} node={c} depth={depth + 1} tabStopPath={tabStopPath} onFocusPath={onFocusPath} />
+              <Node key={c.path} node={c} depth={depth + 1} tabStopStore={tabStopStore} onFocusPath={onFocusPath} />
             ))}
           </div>
         )}
@@ -454,9 +469,9 @@ function Node({
       <div
         role="treeitem"
         aria-selected={isSelected}
-        aria-current={activePath === node.path ? 'page' : undefined}
-        tabIndex={tabStopPath === node.path ? 0 : -1}
-        className={`tree-row ${activePath === node.path ? 'active' : ''} ${isSelected ? 'selected' : ''} ${dropping ? 'drop-target' : ''}`}
+        aria-current={isActive ? 'page' : undefined}
+        tabIndex={isTabStop ? 0 : -1}
+        className={`tree-row ${isActive ? 'active' : ''} ${isSelected ? 'selected' : ''} ${dropping ? 'drop-target' : ''}`}
         style={isCut ? { opacity: 0.5 } : undefined}
         data-path={node.path}
         draggable
@@ -481,14 +496,12 @@ function Node({
         ) : (
           <span className="name">{node.name.replace(/\.(md|markdown)$/, '')}</span>
         )}
-        {shares.some((s) => s.path === node.path && s.enabled) && (
-          <Icon name="globe" size={12} className="share-globe" />
-        )}
-        {bookmarks.includes(node.path) && <Icon name="bookmark" size={12} className="bm-star" />}
+        {isShared && <Icon name="globe" size={12} className="share-globe" />}
+        {isBookmarked && <Icon name="bookmark" size={12} className="bm-star" />}
       </div>
     </div>
   );
-}
+});
 
 /** All folder paths in the tree (used by the header's Expand-all button). */
 export function collectFolderPaths(root: TreeNode | null): string[] {
@@ -532,7 +545,7 @@ function sortTree(node: TreeNode, order: TreeSort): TreeNode {
 export default function FileTree() {
   const rawTree = useStore((s) => s.tree);
   const treeSort = useStore((s) => s.treeSort);
-  const tree = rawTree ? sortTree(rawTree, treeSort) : rawTree;
+  const tree = useMemo(() => (rawTree ? sortTree(rawTree, treeSort) : rawTree), [rawTree, treeSort]);
   const loadTree = useStore((s) => s.loadTree);
   const notify = useStore((s) => s.notify);
   const clipboard = useStore((s) => s.clipboard);
@@ -545,13 +558,33 @@ export default function FileTree() {
   const autoReveal = useStore((s) => s.autoReveal);
   const expanded = useStore((s) => s.expanded);
   const setExpanded = useStore((s) => s.setExpanded);
-  const [focusedPath, setFocusedPath] = useState<string | null>(null);
+  const tabStopStoreRef = useRef<TabStopStore | null>(null);
+  if (!tabStopStoreRef.current) tabStopStoreRef.current = new TabStopStore();
+  const tabStopStore = tabStopStoreRef.current;
+  const focusedPathRef = useRef<string | null>(null);
   const visiblePaths = useMemo(() => visibleTreePaths(tree, expanded), [tree, expanded]);
+  const visibleSet = useMemo(() => new Set(visiblePaths), [visiblePaths]);
+  const visibleSetRef = useRef(visibleSet);
+  visibleSetRef.current = visibleSet;
   const tabStopPath =
-    (focusedPath && visiblePaths.includes(focusedPath) ? focusedPath : null) ??
-    (activePath && visiblePaths.includes(activePath) ? activePath : null) ??
+    (focusedPathRef.current && visibleSet.has(focusedPathRef.current) ? focusedPathRef.current : null) ??
+    (activePath && visibleSet.has(activePath) ? activePath : null) ??
     visiblePaths[0] ??
     null;
+  if (tabStopStore.current === null && tabStopPath !== null) {
+    tabStopStore.current = tabStopPath;
+  }
+  useLayoutEffect(() => {
+    tabStopStore.set(tabStopPath);
+  }, [tabStopStore, tabStopPath]);
+
+  const onFocusPath = useCallback(
+    (path: string) => {
+      focusedPathRef.current = path;
+      if (visibleSetRef.current.has(path)) tabStopStore.set(path);
+    },
+    [tabStopStore],
+  );
 
   // Auto-reveal: when enabled, expand ancestors of the active file + scroll to it.
   useEffect(() => {
@@ -659,7 +692,7 @@ export default function FileTree() {
       style={{ minHeight: '100%' }}
     >
       {tree.children.map((c) => (
-        <Node key={c.path} node={c} depth={0} tabStopPath={tabStopPath} onFocusPath={setFocusedPath} />
+        <Node key={c.path} node={c} depth={0} tabStopStore={tabStopStore} onFocusPath={onFocusPath} />
       ))}
     </div>
   );

@@ -210,6 +210,8 @@ const ZH: Record<string, string> = {
   '+ Add property': '+ 添加属性',
   'Failed to load settings: {message}': '加载设置失败：{message}',
   'Failed to load settings.': '加载设置失败。',
+  'Failed to refresh settings: {message}': '刷新设置失败：{message}',
+  'Failed to refresh settings.': '刷新设置失败。',
   // Settings (Settings.tsx): section names
   'Vault & Files': '仓库与文件',
   'GitHub Sync': 'GitHub 同步',

@@ -939,6 +939,7 @@ body.wo-col-resizing .sidebar, body.wo-col-resizing .right-sidebar { transition:
 
 /* Settings */
 .settings-modal { width: 900px; height: 72vh; max-height: 760px; }
+.settings-modal:focus { outline: none; }
 .settings-layout { display: flex; height: 100%; }
 .settings-nav { width: 210px; background: var(--bg-secondary); border-right: 1px solid var(--bg-modifier-border); padding: 12px 8px; }
 .settings-nav button { display: block; width: 100%; text-align: left; padding: 7px 12px; background: transparent; border: 0;
@@ -975,7 +976,8 @@ body.wo-col-resizing .sidebar, body.wo-col-resizing .right-sidebar { transition:
 .login-card input { margin-bottom: 12px; padding: 9px 12px; }
 .login-card .btn { width: 100%; padding: 10px; }
 .login-card .btn + .btn { margin-top: 8px; }
-.login-card .err { color: #d6453d; font-size: 12px; min-height: 16px; margin-bottom: 8px; }
+.login-card .err { display: flex; align-items: center; justify-content: center; gap: 6px; color: #d6453d; font-size: 12px; min-height: 16px; margin-bottom: 8px; }
+.login-card .err > svg { flex-shrink: 0; }
 
 .empty-state { flex: 1; display: grid; place-items: center; color: var(--text-faint); text-align: center; }
 .empty-state .big { display: flex; justify-content: center; color: var(--base-40); margin-bottom: 12px; }

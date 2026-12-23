@@ -7,6 +7,9 @@ import { t, tSlots } from '../lib/i18n';
 
 type Section = 'vault' | 'git' | 'api' | 'sharing' | 'plugins' | 'appearance' | 'account' | 'about';
 
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export default function Settings() {
   const open = useStore((s) => s.settingsOpen);
   const setOpen = useStore((s) => s.setSettings);
@@ -14,26 +17,65 @@ export default function Settings() {
   const [settings, setSettings] = useState<any>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState('');
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
+  const reqIdRef = useRef(0);
 
+  // Initial load when opening Settings (or retrying after an initial load failure).
   const loadSettings = useCallback(() => {
+    const id = ++reqIdRef.current;
     setLoadState('loading');
     setLoadError('');
+    setRefreshError(null);
     return api
       .getSettings()
       .then((s) => {
+        if (id !== reqIdRef.current) return;
         setSettings(s);
         setLoadState('ready');
       })
       .catch((e) => {
+        if (id !== reqIdRef.current) return;
         setLoadError(e instanceof Error ? e.message : '');
         setLoadState('error');
       });
   }, []);
 
+  // Post-save refresh keeps the active tab mounted so success notices and git logs are never lost.
+  const refreshSettings = useCallback(() => {
+    const id = ++reqIdRef.current;
+    setRefreshing(true);
+    setRefreshError(null);
+    return api
+      .getSettings()
+      .then((s) => {
+        if (id !== reqIdRef.current) return;
+        setSettings(s);
+        setLoadState('ready');
+        setRefreshError(null);
+      })
+      .catch((e) => {
+        if (id !== reqIdRef.current) return;
+        setRefreshError(e instanceof Error ? e.message : '');
+      })
+      .finally(() => {
+        if (id === reqIdRef.current) setRefreshing(false);
+      });
+  }, []);
+
   useEffect(() => {
-    if (open) void loadSettings();
+    if (!open) {
+      reqIdRef.current++;
+      setSettings(null);
+      setLoadState('loading');
+      setLoadError('');
+      setRefreshError(null);
+      setRefreshing(false);
+      return;
+    }
+    void loadSettings();
   }, [open, loadSettings]);
 
   // Move focus into the dialog when opened and return it to the trigger when closed.
@@ -48,17 +90,45 @@ export default function Settings() {
     };
   }, [open]);
 
-  // Capture-phase Escape: yield to IME composition and stacked CommandPalette,
-  // and stop propagation so a single Escape never closes a mobile drawer underneath.
+  // Capture-phase Escape & modal focus trap: yield to IME composition and stacked CommandPalette,
+  // stop Escape propagation so a single Escape never closes a mobile drawer underneath,
+  // and wrap Tab / Shift+Tab between the dialog's first and last focusable controls.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (e.isComposing || e.keyCode === 229) return;
       if (useStore.getState().paletteOpen) return;
-      e.preventDefault();
-      e.stopPropagation();
-      setOpen(false);
+      if (e.key === 'Escape') {
+        if (e.isComposing || e.keyCode === 229) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+        return;
+      }
+      if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      // Don't hijack focus if another modal overlay is stacked on top of Settings.
+      if (active && !dialog.contains(active) && active.closest('.modal-bg')) return;
+      const focusables = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
+        (el) => el.offsetParent !== null || el.getClientRects().length > 0,
+      );
+      if (focusables.length === 0) {
+        e.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey) {
+        if (!active || active === dialog || active === first || !dialog.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (!active || active === dialog || active === last || !dialog.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -67,6 +137,8 @@ export default function Settings() {
   if (!open) return null;
 
   const needsSettings = section === 'vault' || section === 'git' || section === 'appearance' || section === 'account';
+  const showInitialError = needsSettings && !settings && loadState === 'error';
+  const showInitialLoading = needsSettings && !settings && loadState === 'loading';
 
   return (
     <div className="modal-bg" onClick={() => setOpen(false)}>
@@ -100,7 +172,7 @@ export default function Settings() {
               </button>
             </div>
             <div className="settings-content">
-              {needsSettings && loadState === 'error' ? (
+              {showInitialError ? (
                 <div className="status-msg is-error" role="alert">
                   <Icon name="alert-circle" size={16} />
                   <span style={{ flex: 1 }}>
@@ -108,17 +180,35 @@ export default function Settings() {
                   </span>
                   <button type="button" className="btn secondary" onClick={() => void loadSettings()}>{t('Retry')}</button>
                 </div>
-              ) : needsSettings && !settings ? (
+              ) : showInitialLoading ? (
                 <div style={{ color: 'var(--text-faint)' }}>{t('Loading…')}</div>
               ) : (
                 <>
-                  {settings && section === 'vault' && <VaultSettings s={settings} reload={loadSettings} />}
-                  {settings && section === 'git' && <GitSettings s={settings} reload={loadSettings} />}
+                  {needsSettings && refreshError !== null && (
+                    <div className="status-msg is-error" role="alert">
+                      <Icon name="alert-circle" size={16} />
+                      <span style={{ flex: 1 }}>
+                        {refreshError
+                          ? t('Failed to refresh settings: {message}', { message: refreshError })
+                          : t('Failed to refresh settings.')}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn secondary"
+                        disabled={refreshing}
+                        onClick={() => void refreshSettings()}
+                      >
+                        {t('Retry')}
+                      </button>
+                    </div>
+                  )}
+                  {settings && section === 'vault' && <VaultSettings s={settings} reload={refreshSettings} />}
+                  {settings && section === 'git' && <GitSettings s={settings} reload={refreshSettings} />}
                   {section === 'api' && <ApiKeys />}
                   {section === 'sharing' && <Shares />}
                   {section === 'plugins' && <Plugins />}
                   {settings && section === 'appearance' && <Appearance s={settings} />}
-                  {settings && section === 'account' && <AccountSettings s={settings} reload={loadSettings} />}
+                  {settings && section === 'account' && <AccountSettings s={settings} reload={refreshSettings} />}
                   {section === 'about' && <About />}
                 </>
               )}

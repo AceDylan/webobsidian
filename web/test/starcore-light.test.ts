@@ -100,6 +100,7 @@ const starcoreCss = read('src/styles/starcore-light.css');
 const haloCss = read('src/styles/halo.css');
 const cinematicCss = read('src/styles/cinematic.css');
 const galaxyCss = read('src/styles/galaxy.css');
+const obsidianCss = read('src/styles/obsidian.css');
 const galaxyPaletteSrc = read('src/lib/galaxyPalette.ts');
 
 test('declares all 9 required Starcore Light v1 --sc-* tokens on .halo-theme.theme-light', () => {
@@ -134,15 +135,86 @@ test('every selector in starcore-light.css is scoped inside .halo-theme.theme-li
   }
 });
 
-test('defines unified 2px solid var(--sc-focus) :focus-visible rules and motion/touch downgrades', () => {
+test('defines unified 2px solid var(--sc-focus) :focus-visible rules, inset clip guards and motion/touch downgrades', () => {
   const clean = stripComments(starcoreCss);
-  const focusRules = collectSelectors(starcoreCss).filter((r) => r.selector.includes(':focus-visible'));
+  const allRules = collectSelectors(starcoreCss);
+  const focusRules = allRules.filter((r) => r.selector.includes(':focus-visible'));
   assert.ok(
     focusRules.some((r) => /outline\s*:\s*2px\s+solid\s+var\(--sc-focus\)/.test(r.body)),
     'expected a :focus-visible rule with outline: 2px solid var(--sc-focus)',
   );
+
+  // Clipped controls must use inset focus outlines, and active indigo segment needs a white separator ring.
+  const insetFocus = focusRules.filter(
+    (r) =>
+      /outline\s*:\s*2px\s+solid\s+var\(--sc-focus\)/.test(r.body) &&
+      /outline-offset\s*:\s*-2px/.test(r.body),
+  );
+  for (const token of ['.palette-input', '.rg-twisty', '.seg button']) {
+    assert.ok(
+      insetFocus.some((r) => r.selector.includes(token)),
+      `expected ${token} in inset (-2px) :focus-visible rule`,
+    );
+  }
+  assert.ok(
+    focusRules.some(
+      (r) =>
+        r.selector.includes('.seg button.active:focus-visible') &&
+        /box-shadow\s*:\s*inset\s+0\s+0\s+0\s+4px\s+(?:var\(--sc-surface\)|#fff(?:fff)?)/i.test(r.body),
+    ),
+    'expected white inner separator on .seg button.active:focus-visible',
+  );
+
+  // Settings container is a programmatic focus landing spot, not an interactive control; login errors align icon + text.
+  const obsidianRules = collectSelectors(obsidianCss);
+  assert.ok(
+    obsidianRules.some((r) => r.selector === '.settings-modal:focus' && /outline\s*:\s*none/.test(r.body)),
+    'expected .settings-modal:focus { outline: none } in obsidian.css',
+  );
+  assert.ok(
+    obsidianRules.some((r) => r.selector === '.login-card .err' && /display\s*:\s*flex/.test(r.body)),
+    'expected .login-card .err { display: flex } in obsidian.css',
+  );
+
   assert.match(clean, /@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/);
-  assert.match(clean, /\(\s*hover\s*:\s*none\s*\)\s+and\s+\(\s*pointer\s*:\s*coarse\s*\)/);
+  const touchMediaMatch = clean.match(
+    /@media\s*\(\s*max-width\s*:\s*767px\s*\)\s*,\s*\(\s*hover\s*:\s*none\s*\)\s+and\s+\(\s*pointer\s*:\s*coarse\s*\)\s*\{([\s\S]*?\n)\}/,
+  );
+  assert.ok(touchMediaMatch, 'expected narrow/touch media block in starcore-light.css');
+  const touchRules = collectSelectors(touchMediaMatch[1]);
+  assert.ok(
+    touchRules.some(
+      (r) =>
+        r.selector.includes('.fx-boot') &&
+        r.selector.includes('.fx-warp') &&
+        /display\s*:\s*none/.test(r.body),
+    ),
+    'expected narrow/touch media block to hide .fx-boot and .fx-warp',
+  );
+  assert.ok(
+    touchRules.some(
+      (r) =>
+        r.selector === '.fx-cinematic.halo-theme.theme-light .main-pane.fx-materialize' &&
+        /animation\s*:\s*none/.test(r.body),
+    ),
+    'expected narrow/touch media block to disable .fx-cinematic.halo-theme.theme-light .main-pane.fx-materialize',
+  );
+});
+
+test('task checkbox styling never overrides :checked accent fill', () => {
+  const checkboxRules = collectSelectors(starcoreCss).filter(
+    (r) => r.selector.includes('.cm-task-checkbox') || r.selector.includes('input[type="checkbox"]'),
+  );
+  assert.ok(checkboxRules.length >= 2, 'expected task checkbox rules for live editor and preview');
+  for (const { selector, body } of checkboxRules) {
+    if (/\b(?:background|border-color)\s*:/.test(body)) {
+      assert.match(
+        selector,
+        /:not\(:checked\)/,
+        `checkbox background/border rule must guard :not(:checked) so checked boxes keep accent fill: ${selector}`,
+      );
+    }
+  }
 });
 
 test('removes legacy ion-blue (#2f5be0 / 47 91 224) from Halo light styles and daylight galaxy palette', () => {

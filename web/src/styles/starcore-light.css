@@ -598,8 +598,8 @@
   margin-bottom: var(--sc-space-5);
 }
 
-.halo-theme.theme-light .cm-s-obsidian .cm-task-checkbox,
-.halo-theme.theme-light .markdown-preview input[type="checkbox"] {
+.halo-theme.theme-light .cm-s-obsidian .cm-task-checkbox:not(:checked),
+.halo-theme.theme-light .markdown-preview input[type="checkbox"]:not(:checked) {
   border-color: #B6C3D8;
   background: var(--sc-surface);
 }
@@ -705,6 +705,8 @@
 .halo-theme.theme-light .palette-input {
   padding: var(--sc-space-4);
   border-bottom: 1px solid var(--sc-border);
+  border-top-left-radius: calc(var(--sc-radius-card) - 1px);
+  border-top-right-radius: calc(var(--sc-radius-card) - 1px);
   color: var(--sc-text);
 }
 
@@ -987,10 +989,6 @@
 }
 
 .halo-theme.theme-light .login-card .err {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
   color: var(--sc-danger);
   font-size: 12.5px;
 }
@@ -1056,9 +1054,14 @@
 }
 
 /* Inset outline inside overflow-hidden / scrollable containers so the ring is never clipped. */
-.halo-theme.theme-light :is(.tab, .tab-new, .tree-row, .panel-item, .outgoing-item, .outline-item, .rg-match, .palette-item, .context-item, .vh-item, .ribbon button, .nav-action, .vault-footer button, .right-tab, .settings-nav button, .seg button, .tool-btn, .format-toolbar button, .search-icon-btn, .search-sort-btn, .search-sort-menu button):focus-visible {
+.halo-theme.theme-light :is(.tab, .tab-new, .tree-row, .panel-item, .outgoing-item, .outline-item, .rg-twisty, .rg-match, .palette-input, .palette-item, .context-item, .vh-item, .ribbon button, .nav-action, .vault-footer button, .right-tab, .settings-nav button, .seg button, .tool-btn, .format-toolbar button, .search-icon-btn, .search-sort-btn, .search-sort-menu button):focus-visible {
   outline: 2px solid var(--sc-focus);
   outline-offset: -2px;
+}
+
+/* Active mode segment uses an indigo fill matching --sc-focus; separate the inset ring with 2px of white. */
+.halo-theme.theme-light .seg button.active:focus-visible {
+  box-shadow: inset 0 0 0 4px var(--sc-surface);
 }
 
 /* ---------- Reduced motion, touch & responsive overrides ---------- */
@@ -1069,13 +1072,11 @@
   }
 
   .halo-theme.theme-light .empty-launch .big::before,
-  .halo-theme.theme-light .main-pane.fx-materialize {
+  .fx-cinematic.halo-theme.theme-light .main-pane.fx-materialize {
     animation: none;
   }
 
-  .halo-theme.theme-light .fx-boot,
-  .halo-theme.theme-light .fx-warp,
-  .halo-theme.theme-light .fx-scan {
+  .halo-theme.theme-light :is(.fx-boot, .fx-warp, .fx-scan) {
     display: none;
   }
 }
@@ -1085,8 +1086,13 @@
   .halo-theme.theme-light .ribbon::after,
   .halo-theme.theme-light .tab.active::before,
   .halo-theme.theme-light .tree-row.active,
-  .halo-theme.theme-light .status-bar::before {
+  .halo-theme.theme-light .status-bar::before,
+  .fx-cinematic.halo-theme.theme-light .main-pane.fx-materialize {
     animation: none;
+  }
+
+  .halo-theme.theme-light :is(.fx-boot, .fx-warp, .fx-scan) {
+    display: none;
   }
 }
 
