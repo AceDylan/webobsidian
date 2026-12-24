@@ -1,7 +1,8 @@
 # PRD — WebObsidian
 
 > Product Requirements Document
-> Phiên bản: 2.13 · Cập nhật: 2026-12-24 · Trạng thái: Draft
+> Phiên bản: 2.14 · Cập nhật: 2026-12-24 · Trạng thái: Draft
+> Changelog 2.14 (theo yêu cầu người dùng — an upload could silently replace an attachment of the same name): see **FR-1**. An upload never replaces a file; a taken name gets a number.
 > Changelog 2.13 (theo yêu cầu người dùng — "能否把hub内嵌服务都加上"): see **FR-25**. The Hub's 改界面 button can also point at things inside this app.
 > Changelog 2.12 (theo yêu cầu người dùng — Starcore Light v1 enterprise UI upgrade): see **FR-24**. Upgrades Halo light (`.halo-theme.theme-light`) to the cross-project Starcore Light v1 visual tokens (`--sc-*`), adds an active split-pane hairline boundary, restrained active-document selection, distraction-free white note surfaces, unified 2px keyboard focus rings, icon-paired semantic statuses, single-tabstop roving keyboard navigation for the file tree and tab bar, and Escape/close-button dismissal for Settings.
 > Changelog 2.11 (theo yêu cầu người dùng — "圆心没对齐中间这个星核"): see **FR-23**. The Hub's light ring and the app's own entrance flash are centred on the galaxy's core.
@@ -215,7 +216,8 @@ webobsidian/
   folder vào chính nó/thư mục con.
 - Hỗ trợ attachments (ảnh/pdf/…); upload từ web. Thư mục đích upload resolve **case-insensitive** với folder
   sẵn có (`vault.resolveDirCaseInsensitive`) — tránh tạo thư mục trùng khác hoa-thường (vd `attachments` cạnh
-  `Attachments` có sẵn) trên filesystem phân biệt hoa-thường (Linux).
+  `Attachments` có sẵn) trên filesystem phân biệt hoa-thường (Linux). An upload never replaces a file: a taken name
+  becomes `image 1.png`, `image 2.png`… (`vault.createFileBuffer`), and the answer's `path` is the one to embed.
 - Watch filesystem (chokidar) để phản ánh thay đổi ngoài (git pull, sửa trực tiếp).
 - Tương thích cấu trúc `.obsidian/` (config, plugins, themes).
 

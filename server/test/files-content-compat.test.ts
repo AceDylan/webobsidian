@@ -205,3 +205,22 @@ test('multipart upload keeps non-ASCII file names (UTF-8, not latin1)', async ()
     assert.equal(read.status, 200, name);
   }
 });
+
+test('two pasted images of the same name are both kept and the answer names the stored file', async () => {
+  const upload = async (byte: number) => {
+    const form = new FormData();
+    form.append('dir', 'attachments');
+    form.append('file', new Blob([Buffer.from([byte])]), 'image.png');
+    const response = await fetch(`${baseUrl}/api/files/upload`, {
+      method: 'POST', headers: { 'x-webobsidian-proxy-auth': 'route-test-secret' }, body: form,
+    });
+    assert.equal(response.status, 200);
+    return ((await response.json()) as { path: string }).path;
+  };
+  assert.equal(await upload(1), 'attachments/image.png');
+  assert.equal(await upload(2), 'attachments/image 1.png');
+  for (const [name, byte] of [['image.png', 1], ['image 1.png', 2]] as const) {
+    const got = await request(`/api/files/content?path=${encodeURIComponent(`attachments/${name}`)}`);
+    assert.deepEqual(Buffer.from(await got.arrayBuffer()), Buffer.from([byte]));
+  }
+});

@@ -142,8 +142,8 @@ filesRouter.post(
     // Reuse an existing folder that differs only in case (e.g. an Obsidian vault's
     // "Attachments") instead of creating a duplicate "attachments". See vault.ts.
     const resolvedDir = dir ? await vault.resolveDirCaseInsensitive(dir) : '';
-    const rel = path.posix.join(resolvedDir, file.originalname);
-    await vault.writeFileBuffer(rel, file.buffer);
+    // Pasted images are all called image.png: a taken name gets a number, the client embeds the returned path.
+    const rel = await vault.createFileBuffer(path.posix.join(resolvedDir, file.originalname), file.buffer);
     res.json({ ok: true, path: rel, size: file.size });
   }),
 );

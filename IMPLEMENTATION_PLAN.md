@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-24 (Phase 45 — the Hub can ask what is at a spot)
+Cập nhật lần cuối: 2026-12-24 (Phase 46 — uploads never replace a file)
 
 ---
 
@@ -1529,3 +1529,7 @@ Cập nhật lần cuối: 2026-12-24 (Phase 45 — the Hub can ask what is at a
 - Tests: in a local Hub with this app on a copy of sample-vault, 25 spots at each of 1440×900, 771×835 and 390×844 were outlined exactly on the element there.
 - Checks: web typecheck clean, web 112/112. Production: `f29a5df`, Docker Image CI run `51552376297` succeeded (`sha256:4f85c75f…`); healthy, 0 restarts; asked from the live Hub's origin, the running container answered.
 - Rollback: `docker tag webobsidian:rollback-pre-20261224 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian`.
+
+## Phase 46 — Uploads never replace a file (PRD 2.14 / FR-1, theo yêu cầu người dùng)
+- [x] M46.1 `vault.createFileBuffer` replaces `writeFileBuffer`: exclusive create, a taken name gets the next free number (tests `vault-compat`, `files-content-compat`).
+- [~] M46.2 CI image, deploy, production checks.

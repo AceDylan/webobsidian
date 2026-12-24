@@ -60,7 +60,7 @@ test('new text, binary, and folder paths inherit from the nearest existing vault
   await assertMetadata(path.join(ancestor, 'text/parents'), 0o750);
   await assertMetadata(path.join(ancestor, 'text/parents/note.md'), 0o640);
 
-  await vault.writeFileBuffer('team/uploads/parents/image.bin', Buffer.from([1, 2, 3]));
+  await vault.createFileBuffer('team/uploads/parents/image.bin', Buffer.from([1, 2, 3]));
   await assertMetadata(path.join(ancestor, 'uploads'), 0o750);
   await assertMetadata(path.join(ancestor, 'uploads/parents'), 0o750);
   await assertMetadata(path.join(ancestor, 'uploads/parents/image.bin'), 0o640);
@@ -71,15 +71,24 @@ test('new text, binary, and folder paths inherit from the nearest existing vault
   await assertMetadata(path.join(ancestor, 'folders/parents/leaf'), 0o750);
 });
 
-test('binary overwrites retain existing metadata', async () => {
-  const target = path.join(vaultRoot, 'existing.bin');
+test('an upload never replaces a file: a taken name gets the next free number', async () => {
+  const target = path.join(vaultRoot, 'taken.png');
   await fs.writeFile(target, Buffer.from([0]));
   await setMetadata(target, 0o600);
 
-  await vault.writeFileBuffer('existing.bin', Buffer.from([4, 5, 6]));
+  assert.equal(await vault.createFileBuffer('taken.png', Buffer.from([1])), 'taken 1.png');
+  // at the same moment: each gets a name of its own
+  const names = await Promise.all([2, 3, 4].map((n) => vault.createFileBuffer('taken.png', Buffer.from([n]))));
 
-  assert.deepEqual(await fs.readFile(target), Buffer.from([4, 5, 6]));
+  assert.deepEqual([...names].sort(), ['taken 2.png', 'taken 3.png', 'taken 4.png']);
+  assert.deepEqual(await fs.readFile(target), Buffer.from([0]));
   await assertMetadata(target, 0o600);
+  for (const [i, name] of names.entries()) {
+    assert.deepEqual(await fs.readFile(path.join(vaultRoot, name)), Buffer.from([i + 2]));
+  }
+  // a folder of that name is in the way just the same
+  await fs.mkdir(path.join(vaultRoot, 'folder.png'));
+  assert.equal(await vault.createFileBuffer('folder.png', Buffer.from([5])), 'folder 1.png');
 });
 
 test('failed atomic text saves remove their temporary file', async () => {

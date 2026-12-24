@@ -404,33 +404,31 @@ async function writeTextLocked(abs: string, content: string, expectedVersion?: s
   }
 }
 
-export async function writeFileBuffer(rel: string, buf: Buffer): Promise<void> {
-  const abs = await resolveInVault(rel);
-  const parentMetadata = await ensureDirectoryTree(path.dirname(abs));
-  const existing = await statOrNull(abs);
-  if (existing && !existing.isFile()) {
-    throw Object.assign(new Error('Path is not a file'), { code: 'EISDIR' });
-  }
-  if (existing) {
-    // Truncating an existing inode preserves its ownership and permissions.
-    await fs.writeFile(abs, buf);
-    return;
-  }
-
-  let created = false;
-  try {
-    await fs.writeFile(abs, buf, { flag: 'wx' });
-    created = true;
-    await applyMetadata(abs, parentMetadata, fileModeFromDirectory(parentMetadata.mode));
-  } catch (error: any) {
-    if (!created && error?.code === 'EEXIST') {
-      // Another writer created it after our stat; treat it as an intentional
-      // overwrite and preserve that inode's metadata.
-      await fs.writeFile(abs, buf);
-      return;
+/** Stores an upload without ever replacing a file: a taken name becomes "name 1.ext", "name 2.ext"…
+ *  (as Obsidian does). Returns the path actually written. */
+export async function createFileBuffer(rel: string, buf: Buffer): Promise<string> {
+  const { dir, name, ext } = path.posix.parse(rel);
+  for (let n = 0; ; n++) {
+    const candidate = n === 0 ? rel : path.posix.join(dir, `${name} ${n}${ext}`);
+    const abs = await resolveInVault(candidate);
+    const parentMetadata = await ensureDirectoryTree(path.dirname(abs));
+    let created = false;
+    try {
+      // Exclusive create, so two uploads at the same moment cannot share a name either.
+      const handle = await fs.open(abs, 'wx');
+      created = true;
+      try {
+        await handle.writeFile(buf);
+      } finally {
+        await handle.close();
+      }
+      await applyMetadata(abs, parentMetadata, fileModeFromDirectory(parentMetadata.mode));
+      return candidate;
+    } catch (error: any) {
+      if (!created && error?.code === 'EEXIST') continue;
+      if (created) await fs.rm(abs, { force: true }).catch(() => {});
+      throw error;
     }
-    if (created) await fs.rm(abs, { force: true }).catch(() => {});
-    throw error;
   }
 }
 
