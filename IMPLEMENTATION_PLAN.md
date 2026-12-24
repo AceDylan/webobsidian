@@ -1532,4 +1532,6 @@ Cập nhật lần cuối: 2026-12-24 (Phase 46 — uploads never replace a file
 
 ## Phase 46 — Uploads never replace a file (PRD 2.14 / FR-1, theo yêu cầu người dùng)
 - [x] M46.1 `vault.createFileBuffer` replaces `writeFileBuffer`: exclusive create, a taken name gets the next free number (tests `vault-compat`, `files-content-compat`).
-- [~] M46.2 CI image, deploy, production checks.
+- [x] M46.2 CI image, deploy, production checks.
+- Checks: server typecheck clean, server 80 passed / 1 skipped. Production: `4176585`, Docker Image CI run `51569414314` succeeded (`sha256:2993903b…`); before deploy a disposable container from that image with a temporary vault stored two `image.png` uploads as `image.png` and `image 1.png`; live container healthy, 0 restarts.
+- Rollback: `docker tag webobsidian:rollback-pre-20261224 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian`.
