@@ -22,6 +22,7 @@ import { onHubOpenNote } from './lib/hubNote';
 import { hubBridge, openNoteForHub } from './lib/hubBridge';
 import { onHubEnter } from './lib/haloMotion';
 import { answerHubBeacon } from './lib/hubBeacon';
+import { answerHubDesign } from './lib/hubDesign';
 import { useHubTheme, usePrefersDark } from './lib/usePrefersDark';
 import { themePrefInHub } from './lib/hubTheme';
 import CinematicLayer, { useReducedMotion } from './components/CinematicLayer';
@@ -82,6 +83,7 @@ export default function App() {
   }, []);
 
   useEffect(() => answerHubBeacon(() => useStore.getState().activePath === GRAPH_PATH), []);
+  useEffect(() => answerHubDesign(), []);
 
   useEffect(() => {
     let leaving = false;

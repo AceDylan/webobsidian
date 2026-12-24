@@ -73,6 +73,8 @@ Unknown message types are ignored on both sides, so every addition below is back
 | WO → Hub | `{source:'webobsidian', type:'flush', id, ok, dirty}` | `ok:true` when nothing is unsaved afterwards (also when nothing was) |
 | Hub → WO | `{source:'hub', type:'beacon', id, wait}` | where should the Hub's light ring land? `wait` = ms the app may take to lay the galaxy out (≤ 1500) |
 | WO → Hub | `{source:'webobsidian', type:'beacon', id, x, y, r}` | the galaxy core's centre and HUD ring radius in frame px; `{…, none:true}` when no galaxy is on screen |
+| Hub → WO | `{source:'hub', type:'design', id, x, y}` | the Hub's 改界面 button: what is at this spot of the frame? |
+| WO → Hub | `{source:'webobsidian', type:'design', id, page, chain}` | the element there and each one around it: `{tag, id, cls, name, x, y, w, h}`. Structure and the names of controls and headings only — no input value, no note text, nothing shaped like a key |
 
 If the requested note was moved or deleted, the frame returns `not-found`, even if a note
 with the same basename exists in another folder. The current tab and its draft stay in place.

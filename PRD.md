@@ -1,7 +1,8 @@
 # PRD — WebObsidian
 
 > Product Requirements Document
-> Phiên bản: 2.12 · Cập nhật: 2026-12-23 · Trạng thái: Draft
+> Phiên bản: 2.13 · Cập nhật: 2026-12-24 · Trạng thái: Draft
+> Changelog 2.13 (theo yêu cầu người dùng — "能否把hub内嵌服务都加上"): see **FR-25**. The Hub's 改界面 button can also point at things inside this app.
 > Changelog 2.12 (theo yêu cầu người dùng — Starcore Light v1 enterprise UI upgrade): see **FR-24**. Upgrades Halo light (`.halo-theme.theme-light`) to the cross-project Starcore Light v1 visual tokens (`--sc-*`), adds an active split-pane hairline boundary, restrained active-document selection, distraction-free white note surfaces, unified 2px keyboard focus rings, icon-paired semantic statuses, single-tabstop roving keyboard navigation for the file tree and tab bar, and Escape/close-button dismissal for Settings.
 > Changelog 2.11 (theo yêu cầu người dùng — "圆心没对齐中间这个星核"): see **FR-23**. The Hub's light ring and the app's own entrance flash are centred on the galaxy's core.
 > Changelog 2.10 (theo yêu cầu người dùng — "优化相关服务的浅色展示"): see **FR-22**. Halo light takes the porcelain palette shared by the Hub, chat, monitor and gateway.
@@ -703,3 +704,8 @@ GET    /api/v1/tags
 - Narrowed cinematic layer under Halo light (refines FR-16 / FR-19 / FR-20): no scan beam (`.fx-scan`), no chromatic dispersion on note switch (replaced by a 180ms opacity fade), no looping chrome animations (ribbon light rail, active-tab glint, tree-row breathe, status pulse), no modal HUD corner brackets or bright projection flash, no `backdrop-filter` glass over chrome, and no Hub warp flash when no galaxy is on screen (`.fx-warp:not(.is-core)`). Star orbit and subtle glow appear only on the view header hairline, empty-state launcher (`.editor-area:has(> .empty-state)`), login card top hairline, daylight galaxy (indigo `DAY` palette with `paper: #f5f7fc`), and active feedback; decorative animation turns off under `prefers-reduced-motion: reduce`, `(max-width: 767px)`, and `(hover: none) and (pointer: coarse)`.
 - Keyboard accessibility, semantic states & narrow viewports: unified `2px solid var(--sc-focus)` `:focus-visible` outlines across Halo light controls; status/error/success messages pair semantic colour with icons (`alert-circle` / `check`); single-tabstop roving keyboard navigation for the file tree (`↑/↓/←/→/Home/End/Enter/Space`) and tab bar (`←/→/Home/End/Enter/Space`) with native `<button>` tab-bar controls; Settings adds a dedicated top close bar, capture-phase `Escape` dismissal (yielding to IME composition and stacked command palette, blocking drawer leak), focus restoration, and load-failure retry; header breadcrumbs keep the note name intact while shrinking parent segments first.
 - Dark themes (`neural`, `halo-dark`, `obsidian-dark`), native `obsidian-light`, existing theme IDs, preference persistence, API surface, server storage, `desktop/` shell, and `sample-vault/` content remain unchanged.
+
+## FR-25 — The Hub can ask what is at a spot (2026-12-24, PRD 2.13)
+- The Hub's 改界面 button lets the user point at something and say what should change. Inside this frame the Hub cannot see the page, so it asks `{source:'hub', type:'design', id, x, y}` and gets `{source:'webobsidian', type:'design', id, page, chain}`: the element there and each one around it (`{tag, id, cls, name, x, y, w, h}`, frame px). The button, the outline and the form are all the Hub's; nothing here changes on screen.
+- Only structure and the names of controls and headings leave the page: no input value, no note text, no name shaped like a key. Only the framing Hub's origin is answered.
+- [docs/DESIGN_REQUEST.md](docs/DESIGN_REQUEST.md) says how such a request is carried out.

@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-23 (Phase 44 — Starcore Light v1 enterprise UI upgrade)
+Cập nhật lần cuối: 2026-12-24 (Phase 45 — the Hub can ask what is at a spot)
 
 ---
 
@@ -1522,3 +1522,8 @@ Cập nhật lần cuối: 2026-12-23 (Phase 44 — Starcore Light v1 enterprise
 - [x] M44.6 Follow-up: tab-bar controls centred on the tab title line; saved settings survive a failed post-save refresh (the PUT response is applied first).
 - Tests: `npm run typecheck` (server + web) clean; unit tests 128/128 (web 109 + server 19); headless Chromium CDP on a temp copy of `sample-vault`: all 15 scenarios (9 `--sc-*` tokens, pure white note pane without `editor-area::before` bg, `.tree-row.active.selected`, single-tabstop tree/tab roving focus + 2px focus ring, split `.pane.is-active` + `PageDown` scroll, shortcuts, search normal/empty/500+Retry, Settings 500+Retry/validation icon/Esc layering/IME, canvas+rename keyboard non-interference, 409 save conflict notice, empty launcher & reduced motion, daylight galaxy, 6 viewports `390×844` / `373×843` / `771×835` / `835×771` / `1024×768` / `1440×900` zero overflow, Hub `#hub_theme=light` iframe keeping `ui.theme=neural`, and 100% baseline match on `halo-dark`/`obsidian-light`/`obsidian-dark`/`neural`). Screenshots in `.halo/screenshots/`.
 - Review round 1 re-verification: typecheck clean; unit tests 129/129 (web 110 + server 19); headless Chromium on a temp copy of `sample-vault` (1440×900, touch 771×835 and 390×844): checked/unchecked task boxes in live, reading and split preview, focus rings, Settings focus trap and post-save refresh failure, boot/warp/fade off on touch, single tree tab stop after collapse-all, ArrowDown in a 3000-file folder 29–102 ms (dev build).
+
+## Phase 45 — The Hub can ask what is at a spot (PRD 2.13 / FR-25, theo yêu cầu người dùng)
+- [x] M45.1 `hubDesign.ts` answers the Hub's `design` question (test `hub-design`); `docs/DESIGN_REQUEST.md`.
+- [ ] M45.2 CI image, deploy, production checks, rollback.
+- Tests: in a local Hub with this app on a copy of sample-vault, 25 spots at each of 1440×900, 771×835 and 390×844 were outlined exactly on the element there.
