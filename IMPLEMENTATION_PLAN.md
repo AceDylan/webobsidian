@@ -1525,5 +1525,7 @@ Cập nhật lần cuối: 2026-12-24 (Phase 45 — the Hub can ask what is at a
 
 ## Phase 45 — The Hub can ask what is at a spot (PRD 2.13 / FR-25, theo yêu cầu người dùng)
 - [x] M45.1 `hubDesign.ts` answers the Hub's `design` question (test `hub-design`); `docs/DESIGN_REQUEST.md`.
-- [ ] M45.2 CI image, deploy, production checks, rollback.
+- [x] M45.2 CI image, deploy, production checks, rollback.
 - Tests: in a local Hub with this app on a copy of sample-vault, 25 spots at each of 1440×900, 771×835 and 390×844 were outlined exactly on the element there.
+- Checks: web typecheck clean, web 112/112. Production: `f29a5df`, Docker Image CI run `51552376297` succeeded (`sha256:4f85c75f…`); healthy, 0 restarts; asked from the live Hub's origin, the running container answered.
+- Rollback: `docker tag webobsidian:rollback-pre-20261224 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian`.
