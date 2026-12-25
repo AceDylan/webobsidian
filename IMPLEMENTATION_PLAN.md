@@ -1542,3 +1542,7 @@ Cập nhật lần cuối: 2026-12-25 (Phase 47 — the image says which commit 
 - [x] M47.2 CI image, deploy, production checks.
 - No application code changed. Production: `395d8f3`, Docker Image CI run `51721994394` succeeded (`sha256:761896d3…`); the running container's label is that commit, healthy, 0 restarts, `/healthz` 200, `/api/files` 401 unauthenticated.
 - Rollback: `docker tag webobsidian:rollback-pre-20261225 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian`.
+
+## Phase 48 — Design requests start from a reference (theo yêu cầu người dùng)
+- [x] M48.1 `docs/DESIGN_REQUEST.md`: before drawing the three variants, look at one or two matching pages of the reference sites and say what was borrowed; layout only, never code or colours.
+- Documentation only: no application code changed, nothing to deploy.
