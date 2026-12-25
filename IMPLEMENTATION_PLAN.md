@@ -1539,5 +1539,6 @@ Cập nhật lần cuối: 2026-12-25 (Phase 47 — the image says which commit 
 
 ## Phase 47 — The image says which commit it is (theo yêu cầu người dùng)
 - [x] M47.1 Docker Image CI labels the image `org.opencontainers.image.revision=<commit>`; the server's `/runs` and release checks compare it with `origin/main`.
-- [~] M47.2 CI image, deploy, production checks.
-- No application code changed.
+- [x] M47.2 CI image, deploy, production checks.
+- No application code changed. Production: `395d8f3`, Docker Image CI run `51721994394` succeeded (`sha256:761896d3…`); the running container's label is that commit, healthy, 0 restarts, `/healthz` 200, `/api/files` 401 unauthenticated.
+- Rollback: `docker tag webobsidian:rollback-pre-20261225 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian`.
