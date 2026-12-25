@@ -43,5 +43,7 @@ jobs:
           tags: |
             ${{ env.IMAGE_NAME }}:custom
             ${{ env.IMAGE_NAME }}:latest
+          # The commit a running container was built from (docker inspect), for release checks.
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

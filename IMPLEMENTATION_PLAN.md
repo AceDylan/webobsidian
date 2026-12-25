@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-24 (Phase 46 — uploads never replace a file)
+Cập nhật lần cuối: 2026-12-25 (Phase 47 — the image says which commit it is)
 
 ---
 
@@ -482,6 +482,7 @@ Cập nhật lần cuối: 2026-12-24 (Phase 46 — uploads never replace a file
       origin Hub, kẹp 0–4000) ⇒ thanh lấy giá trị lớn hơn. Test `web/test/hub-keyboard.test.ts`.
 
 ### Nhật ký tiến độ
+- 2026-12-25 (Phase 47): Docker Image CI gắn nhãn commit (`org.opencontainers.image.revision`) cho image để kiểm tra phiên bản đang chạy; không đổi mã ứng dụng.
 - 2026-12-23 (Phase 44, 上线后复查): M44.5 已上线并核对；标签栏左右按钮与标签文字中线对齐（桌面 / 折叠屏 23px、手机 25px 完全重合）；设置保存成功但刷新失败时，切换分类不再显示旧值。类型检查、web 110/110 与 server 单测通过，样例库副本浏览器实测通过。
 - 2026-12-23 (Phase 44, 审阅修复第 1 轮): 已勾选复选框恢复靛蓝底白勾；模式按钮/命令面板输入框/搜索折叠按钮焦点描边可见且不被裁剪；设置弹窗去掉容器黑框并循环 Tab 焦点；触屏与窄屏关闭片头/跃迁/淡入；保存后刷新失败保留表单、提示与 Git 日志；登录错误图标对齐；文件树焦点移动只重渲染相关行。类型检查与 129/129 单测、样例库副本浏览器复测通过。
 - 2026-12-23 (Phase 44): Starcore Light v1 浅色企业界面升级（PRD 2.12 / FR-24），统一 `.halo-theme.theme-light` 令牌与工作区/文件树/标签栏/分屏活动窗格/预览/搜索/设置/日光星图样式，收敛浅色电影层并补齐单停靠点键盘漫游与状态图标配对。类型检查与 128/128 单测、6 视口 15 项浏览器验证通过；M44.5 留由协作台统一发布。
@@ -1535,3 +1536,8 @@ Cập nhật lần cuối: 2026-12-24 (Phase 46 — uploads never replace a file
 - [x] M46.2 CI image, deploy, production checks.
 - Checks: server typecheck clean, server 80 passed / 1 skipped. Production: `4176585`, Docker Image CI run `51569414314` succeeded (`sha256:2993903b…`); before deploy a disposable container from that image with a temporary vault stored two `image.png` uploads as `image.png` and `image 1.png`; live container healthy, 0 restarts.
 - Rollback: `docker tag webobsidian:rollback-pre-20261224 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian`.
+
+## Phase 47 — The image says which commit it is (theo yêu cầu người dùng)
+- [x] M47.1 Docker Image CI labels the image `org.opencontainers.image.revision=<commit>`; the server's `/runs` and release checks compare it with `origin/main`.
+- [~] M47.2 CI image, deploy, production checks.
+- No application code changed.
