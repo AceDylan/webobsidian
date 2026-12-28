@@ -1564,5 +1564,6 @@ Cập nhật lần cuối: 2026-12-28 (Phase 51 — Starcore Light v4)
 ## Phase 51 — Starcore Light v4 (PRD 2.17 / FR-28, theo yêu cầu người dùng)
 - [x] M51.1 One focus style for text fields and the command palette in `starcore-light.css`.
 - [x] M51.2 Callouts (Live Preview and Reading view), trash dialog height, disabled danger button.
-- [ ] M51.3 CI image, deploy, production checks.
+- [x] M51.3 CI image, deploy, production checks.
+- Checks: web typecheck clean, web 112/112. Production: `d3552af`, Docker Image CI run `52298220204` succeeded; healthy, 0 restarts, `/healthz` 200.
 - Rollback: `docker tag webobsidian:rollback-pre-starcore-v4 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian`.
