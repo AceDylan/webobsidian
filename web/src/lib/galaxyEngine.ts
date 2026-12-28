@@ -572,7 +572,7 @@ export class GalaxyEngine {
     if (R < 1) return;
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    if (this.pal.day) return this.drawPearl();
+    if (this.pal.day) return this.drawSapphire();
     const base = ctx.createRadialGradient(c.x - R * 0.2, c.y - R * 0.25, 0, c.x, c.y, R);
     base.addColorStop(0, '#ffffff'); base.addColorStop(0.4, '#fff0c6'); base.addColorStop(0.78, '#ffc76a'); base.addColorStop(1, '#ff9334');
     ctx.save();
@@ -596,24 +596,23 @@ export class GalaxyEngine {
     sprite(ctx, this.glow('#ffd690'), c.x, c.y, R * 3, 0.55 + 0.1 * Math.sin(t * 1.3)); // bloom over the limb
   }
 
-  /** The star by day: a pearl with a sapphire-to-champagne limb, lit from the upper left. */
-  private drawPearl() {
+  /** The star by day: a polished sapphire with a champagne limb, lit from the upper left. */
+  private drawSapphire() {
     const { ctx, t } = this, c = this.core, R = this.bodyR();
     const disc = (r: number) => { ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, TAU); };
-    sprite(ctx, this.glow('#3f6bc9'), c.x, c.y + R * 0.35, R * 3.1, 0.3); // soft shadow it rests on
+    sprite(ctx, this.glow('#1f3f8f'), c.x, c.y + R * 0.4, R * 2.9, 0.34); // soft shadow it rests on
     ctx.globalAlpha = 1;
-    const base = ctx.createRadialGradient(c.x - R * 0.28, c.y - R * 0.34, 0, c.x, c.y, R);
-    base.addColorStop(0, '#ffffff'); base.addColorStop(0.55, '#f7faff'); base.addColorStop(0.84, '#dfe9ff'); base.addColorStop(1, '#bcd0fb');
-    ctx.fillStyle = base; disc(R); ctx.fill();
-    // sapphire and champagne slide round the limb; the middle stays white
-    const spin = t * 0.12, hues = ['#3f6bc9', '#7f9cd8', '#d9bf8c', '#b8924f', '#b4c5e8', '#3f6bc9'];
-    const limb = typeof ctx.createConicGradient === 'function' ? ctx.createConicGradient(spin, c.x, c.y) : ctx.createLinearGradient(c.x - R, c.y - R, c.x + R, c.y + R);
-    hues.forEach((h, i) => limb.addColorStop(i / (hues.length - 1), h));
-    ctx.strokeStyle = limb;
-    ctx.lineWidth = R * 0.05;
-    for (let k = 0; k < 16; k++) { ctx.globalAlpha = 0.012 + 0.3 * (k / 15) ** 2.2; disc(R * (0.6 + k * 0.025)); ctx.stroke(); }
-    ctx.globalAlpha = 0.95; ctx.lineWidth = Math.max(1.2, R * 0.035); disc(R); ctx.stroke();
-    sprite(ctx, this.glow('#ffffff'), c.x - R * 0.34, c.y - R * 0.42, R * 1.1, 0.9);
+    const base = ctx.createRadialGradient(c.x - R * 0.32, c.y - R * 0.38, 0, c.x, c.y, R);
+    base.addColorStop(0, '#5f88dd'); base.addColorStop(0.3, '#2c55b0'); base.addColorStop(0.66, '#1a3680'); base.addColorStop(1, '#0b1a42');
+    ctx.save();
+    ctx.fillStyle = base; disc(R); ctx.fill(); ctx.clip();
+    // slow cloud bands inside the stone
+    ctx.translate(c.x, c.y); ctx.rotate(t * 0.05);
+    ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = 0.6;
+    ctx.drawImage(plasma(), -R * 1.5, -R * 1.5, R * 3, R * 3);
+    ctx.restore();
+    ctx.globalAlpha = 1; ctx.strokeStyle = 'rgba(184,146,79,0.85)'; ctx.lineWidth = Math.max(1, R * 0.03); disc(R * 1.01); ctx.stroke();
+    sprite(ctx, this.glow('#dfe8fb'), c.x - R * 0.36, c.y - R * 0.44, R * 0.75, 0.6);
     ctx.globalAlpha = 1;
   }
 

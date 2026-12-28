@@ -209,7 +209,9 @@ h4.galaxy-kicker { margin: 18px 0 8px; }
 }
 .halo-theme.theme-light .galaxy::before { background-image: none; }
 .halo-theme.theme-light .galaxy::after { display: none; }
-.halo-theme.theme-light .galaxy-mark { border-color: rgb(31 63 143 / .28); background: radial-gradient(circle at 38% 34%, #FFFFFF 0 18%, #E6ECF7 48%, #B4C5E8 78%, #3F6BC9); box-shadow: 0 4px 14px -4px rgb(31 63 143 / .42); }
+.halo-theme.theme-light .galaxy-mark { border-color: rgb(184 146 79 / .8); background: radial-gradient(circle at 34% 28%, #7F9CD8 0, #2C55B0 32%, #1A3680 66%, #0B1A42); box-shadow: 0 0 0 3px #FFFFFF, 0 0 0 4px rgb(19 29 51 / .08), 0 8px 18px -8px rgb(31 63 143 / .6); }
+.halo-theme.theme-light .galaxy-card { border-radius: 14px; border-color: rgb(19 29 51 / .07); }
+.halo-theme.theme-light .galaxy-card-count { font-family: inherit; font-weight: 500; letter-spacing: -.035em; }
 .halo-theme.theme-light .galaxy-telemetry i:not(.is-paused) { background: #137238; box-shadow: 0 0 6px rgb(19 114 56 / .5); }
 .halo-theme.theme-light .galaxy-card-orb::after { background: radial-gradient(circle at 34% 30%, #FFFFFF 0 10%, color-mix(in srgb, var(--c) 55%, #FFFFFF) 34%, var(--c) 82%); box-shadow: 0 2px 5px -1px var(--c); }
 .halo-theme.theme-light .galaxy-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 16%, transparent); }

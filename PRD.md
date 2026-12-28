@@ -1,7 +1,8 @@
 # PRD — WebObsidian
 
 > Product Requirements Document
-> Phiên bản: 2.15 · Cập nhật: 2026-12-28 · Trạng thái: Draft
+> Phiên bản: 2.16 · Cập nhật: 2026-12-28 · Trạng thái: Draft
+> Changelog 2.16 (theo yêu cầu người dùng — "继续优化…做的高端 好看些"): see **FR-27**. The daylight galaxy gets one visual anchor, a sapphire core; everything around it is quieter.
 > Changelog 2.15 (theo yêu cầu người dùng — "前端浅色星核样式看看能否优化的高端大气一些"): see **FR-26**. Halo light moves from indigo to porcelain, sapphire and champagne gold (Starcore Light v2, shared with the Hub, chat, monitor and gateway).
 > Changelog 2.14 (theo yêu cầu người dùng — an upload could silently replace an attachment of the same name): see **FR-1**. An upload never replaces a file; a taken name gets a number.
 > Changelog 2.13 (theo yêu cầu người dùng — "能否把hub内嵌服务都加上"): see **FR-25**. The Hub's 改界面 button can also point at things inside this app.
@@ -719,3 +720,9 @@ GET    /api/v1/tags
 - Tokens: `--sc-bg: #F5F6F9`, `--sc-surface: #FFFFFF`, `--sc-text: #131D33`, `--sc-muted: #525E76`, `--sc-border: #DFE4ED`, `--sc-accent` and `--sc-focus: #1F3F8F` (`#16306F` hover), new `--sc-gold: #B8924F`. Gold draws hairlines and marks only: never text, never a state.
 - Scenery: the empty state and the daylight galaxy stand on very large layered porcelain plates (hairline rims, no blue haze). The `DAY` palette drops violet: sapphire and ice tracks, gold sparks, a pearl core with a sapphire and gold rim; `NIGHT` is unchanged.
 - Dark themes, native `obsidian-light`, theme IDs, stored preferences, API and storage stay as they are.
+
+## FR-27 — Starcore Light v3: one sapphire anchor (2026-12-28, PRD 2.16)
+- Scope, tokens, layout, behaviour and motion limits as FR-26. Only the light galaxy's drawing moves.
+- The daylight core is a polished sapphire with a champagne limb instead of the white pearl (supersedes the pearl of FR-26); the lensed ring crosses it in pale gold. The haze behind it is about a third lighter, so the page has one dark centre and stays quiet elsewhere. The galaxy mark is the same stone.
+- Folder cards: softer border, 14px corners, counts in the interface font at medium weight instead of bold monospace.
+- `NIGHT`, dark themes and the native themes are unchanged.

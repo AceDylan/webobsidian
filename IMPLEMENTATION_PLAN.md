@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-28 (Phase 49 — Starcore Light v2)
+Cập nhật lần cuối: 2026-12-28 (Phase 50 — Starcore Light v3)
 
 ---
 
@@ -1553,3 +1553,8 @@ Cập nhật lần cuối: 2026-12-28 (Phase 49 — Starcore Light v2)
 - [x] M49.3 CI image, deploy, production checks.
 - Checks: web typecheck clean, web 112/112. Production: `34338a3`, Docker Image CI run `52276921459` succeeded; healthy, 0 restarts, `/healthz` 200.
 - Rollback: `docker tag webobsidian:rollback-pre-20261228 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian`.
+
+## Phase 50 — Starcore Light v3 (PRD 2.16 / FR-27, theo yêu cầu người dùng)
+- [x] M50.1 Sapphire core (`drawSapphire`), lens and haze in the `DAY` palette; `NIGHT` untouched (byte-for-byte test).
+- [x] M50.2 Galaxy mark and folder cards in `galaxy.css`.
+- [ ] M50.3 CI image, deploy, production checks.
