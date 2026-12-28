@@ -1,7 +1,8 @@
 # PRD — WebObsidian
 
 > Product Requirements Document
-> Phiên bản: 2.16 · Cập nhật: 2026-12-28 · Trạng thái: Draft
+> Phiên bản: 2.17 · Cập nhật: 2026-12-28 · Trạng thái: Draft
+> Changelog 2.17 (theo yêu cầu người dùng — "继续审查各个页面 逐个优化"): see **FR-28**. The panels and dialogs of Halo light follow the galaxy: one focus style, lighter callouts, dialogs sized to their content.
 > Changelog 2.16 (theo yêu cầu người dùng — "继续优化…做的高端 好看些"): see **FR-27**. The daylight galaxy gets one visual anchor, a sapphire core; everything around it is quieter.
 > Changelog 2.15 (theo yêu cầu người dùng — "前端浅色星核样式看看能否优化的高端大气一些"): see **FR-26**. Halo light moves from indigo to porcelain, sapphire and champagne gold (Starcore Light v2, shared with the Hub, chat, monitor and gateway).
 > Changelog 2.14 (theo yêu cầu người dùng — an upload could silently replace an attachment of the same name): see **FR-1**. An upload never replaces a file; a taken name gets a number.
@@ -726,3 +727,10 @@ GET    /api/v1/tags
 - The daylight core is a polished sapphire with a champagne limb instead of the white pearl (supersedes the pearl of FR-26); the lensed ring crosses it in pale gold. The haze behind it is about a third lighter, so the page has one dark centre and stays quiet elsewhere. The galaxy mark is the same stone.
 - Folder cards: softer border, 14px corners, counts in the interface font at medium weight instead of bold monospace.
 - `NIGHT`, dark themes and the native themes are unchanged.
+
+## FR-28 — Starcore Light v4: panels and dialogs (2026-12-28, PRD 2.17)
+- Scope, tokens, layout, behaviour and motion limits as FR-26 (`.halo-theme.theme-light` only).
+- Text fields in search, settings, dialogs and the login card focus with a 1px accent line and a soft halo; the command palette marks focus along the bottom edge of its input row.
+- Callouts keep their hue in the icon, title and a short bar; the fill drops to under 5% in both Live Preview and Reading view.
+- The trash dialog is as tall as its list (320px to `min(640px, 80vh)`); a danger button that is disabled is drawn as disabled.
+- Dark themes and the native themes are unchanged.
