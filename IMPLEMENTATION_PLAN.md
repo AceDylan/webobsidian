@@ -1550,5 +1550,6 @@ Cập nhật lần cuối: 2026-12-28 (Phase 49 — Starcore Light v2)
 ## Phase 49 — Starcore Light v2 (PRD 2.15 / FR-26, theo yêu cầu người dùng)
 - [x] M49.1 Tokens and derived tints in `starcore-light.css`, `halo.css`, `cinematic.css`, `galaxy.css`; `--sc-gold`; porcelain plates behind the empty state and the galaxy.
 - [x] M49.2 `DAY` palette and the pearl core's rim; `NIGHT` untouched (byte-for-byte test).
-- [~] M49.3 CI image, deploy, production checks.
+- [x] M49.3 CI image, deploy, production checks.
+- Checks: web typecheck clean, web 112/112. Production: `34338a3`, Docker Image CI run `52276921459` succeeded; healthy, 0 restarts, `/healthz` 200.
 - Rollback: `docker tag webobsidian:rollback-pre-20261228 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian`.
