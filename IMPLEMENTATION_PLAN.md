@@ -1557,4 +1557,6 @@ Cập nhật lần cuối: 2026-12-28 (Phase 50 — Starcore Light v3)
 ## Phase 50 — Starcore Light v3 (PRD 2.16 / FR-27, theo yêu cầu người dùng)
 - [x] M50.1 Sapphire core (`drawSapphire`), lens and haze in the `DAY` palette; `NIGHT` untouched (byte-for-byte test).
 - [x] M50.2 Galaxy mark and folder cards in `galaxy.css`.
-- [ ] M50.3 CI image, deploy, production checks.
+- [x] M50.3 CI image, deploy, production checks.
+- Checks: web typecheck clean, web 112/112. Production: `f393fa3`, Docker Image CI run `52287744415` succeeded; healthy, 0 restarts, `/healthz` 200.
+- Rollback: `docker tag webobsidian:rollback-pre-starcore-v3 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian`.
