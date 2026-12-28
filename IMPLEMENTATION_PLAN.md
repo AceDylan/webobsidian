@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-25 (Phase 47 — the image says which commit it is)
+Cập nhật lần cuối: 2026-12-28 (Phase 49 — Starcore Light v2)
 
 ---
 
@@ -1546,3 +1546,9 @@ Cập nhật lần cuối: 2026-12-25 (Phase 47 — the image says which commit 
 ## Phase 48 — Design requests start from a reference (theo yêu cầu người dùng)
 - [x] M48.1 `docs/DESIGN_REQUEST.md`: before drawing the three variants, look at one or two matching pages of the reference sites and say what was borrowed; layout only, never code or colours.
 - Documentation only: no application code changed, nothing to deploy.
+
+## Phase 49 — Starcore Light v2 (PRD 2.15 / FR-26, theo yêu cầu người dùng)
+- [x] M49.1 Tokens and derived tints in `starcore-light.css`, `halo.css`, `cinematic.css`, `galaxy.css`; `--sc-gold`; porcelain plates behind the empty state and the galaxy.
+- [x] M49.2 `DAY` palette and the pearl core's rim; `NIGHT` untouched (byte-for-byte test).
+- [~] M49.3 CI image, deploy, production checks.
+- Rollback: `docker tag webobsidian:rollback-pre-20261228 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian`.

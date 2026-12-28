@@ -25,19 +25,19 @@
 .halo-theme.theme-light {
   /* Starcore Light v1 (PRD FR-24): light workspace ground, crisp white sheets, hairline borders, indigo accent. */
   --accent-h: 245; --accent-s: 58%; --accent-l: 51%;
-  --bg-primary: #FFFFFF; --bg-secondary: #F5F7FC; --bg-secondary-alt: #F9FAFD;
-  --bg-primary-alt: #F5F7FC; --bg-modifier-border: #DCE4F0; --bg-modifier-hover: #ECF1FA;
-  --bg-modifier-active: rgb(67 56 202 / .09);
-  --background-primary: #FFFFFF; --background-primary-alt: #F5F7FC;
-  --background-secondary: #F5F7FC; --background-secondary-alt: #F9FAFD;
-  --background-modifier-border: #DCE4F0; --background-modifier-border-hover: #C5D3E8;
-  --background-modifier-hover: #ECF1FA;
-  --background-modifier-form-field: #FFFFFF; --background-modifier-border-focus: #4338CA;
-  --text-normal: #18233A; --text-muted: #52627A; --text-faint: #566680;
-  --interactive-accent: #4338CA; --interactive-accent-hover: #3730A3;
-  --text-accent: #4338CA; --text-accent-hover: #3730A3; --text-on-accent: #FFFFFF;
-  --tag-bg: rgb(67 56 202 / .09);
-  --text-selection: rgb(67 56 202 / .16);
+  --bg-primary: #FFFFFF; --bg-secondary: #F5F6F9; --bg-secondary-alt: #FAFBFC;
+  --bg-primary-alt: #F5F6F9; --bg-modifier-border: #DFE4ED; --bg-modifier-hover: #EEF1F7;
+  --bg-modifier-active: rgb(31 63 143 / .09);
+  --background-primary: #FFFFFF; --background-primary-alt: #F5F6F9;
+  --background-secondary: #F5F6F9; --background-secondary-alt: #FAFBFC;
+  --background-modifier-border: #DFE4ED; --background-modifier-border-hover: #C5D3E8;
+  --background-modifier-hover: #EEF1F7;
+  --background-modifier-form-field: #FFFFFF; --background-modifier-border-focus: #1F3F8F;
+  --text-normal: #131D33; --text-muted: #525E76; --text-faint: #566680;
+  --interactive-accent: #1F3F8F; --interactive-accent-hover: #16306F;
+  --text-accent: #1F3F8F; --text-accent-hover: #16306F; --text-on-accent: #FFFFFF;
+  --tag-bg: rgb(31 63 143 / .09);
+  --text-selection: rgb(31 63 143 / .16);
   --color-red: #C81E3A; --color-red-rgb: 200, 30, 58;
   --color-orange: #A34A08; --color-orange-rgb: 163, 74, 8;
   --color-yellow: #7F5A00; --color-yellow-rgb: 127, 90, 0;
@@ -46,7 +46,7 @@
   --color-blue: #0B5CBF; --color-blue-rgb: 11, 92, 191;
   --color-purple: #6D3FE0; --color-purple-rgb: 109, 63, 224;
   --color-pink: #B4236C; --color-pink-rgb: 180, 35, 108;
-  --shadow: 0 18px 44px -20px rgb(24 35 58 / .18), 0 2px 6px -2px rgb(24 35 58 / .07);
+  --shadow: 0 18px 44px -20px rgb(19 29 51 / .18), 0 2px 6px -2px rgb(19 29 51 / .07);
 }
 .halo-theme :is(h1,h2,h3,.tab .title,.login-card .title) { font-family: 'Mona Sans', var(--font-ui); letter-spacing: -.022em; }
 .halo-theme :is(.settings-modal,.modal,.palette,.context-menu,.login-card) { box-shadow: var(--shadow); border-radius: 16px; }
@@ -68,14 +68,14 @@
 
 
 /* Sci-fi chrome for the Halo theme: neon tab indicator, cold-lit overlays, glowing ribbon. Reading surfaces stay calm. */
-.halo-theme.theme-light { --sf-cyan: #4338CA; --sf-violet: #6366F1; --sf-glow: rgb(67 56 202 / .16); --sf-line: rgb(220 228 240 / .95); }
+.halo-theme.theme-light { --sf-cyan: #1F3F8F; --sf-violet: #3F6BC9; --sf-glow: rgb(31 63 143 / .16); --sf-line: rgb(223 228 237 / .95); }
 .halo-theme.theme-dark { --sf-cyan: #5ee7ff; --sf-violet: #a78bfa; --sf-glow: rgb(94 231 255 / .32); --sf-line: rgb(94 231 255 / .16); }
 .halo-theme .halo-tab-indicator { background: linear-gradient(90deg, var(--sf-cyan), var(--sf-violet)); box-shadow: 0 0 10px var(--sf-glow); height: 2px; }
 .halo-theme :is(.palette, .settings-modal, .modal-bg > .modal, .context-menu) { box-shadow: 0 0 0 1px var(--sf-line), 0 24px 70px -24px var(--sf-glow), var(--shadow); }
 .halo-theme.theme-dark .ribbon :is(.active, [aria-pressed='true']) { color: var(--sf-cyan); filter: drop-shadow(0 0 6px var(--sf-glow)); }
 .halo-theme.theme-dark .login-card { box-shadow: 0 0 0 1px var(--sf-line), 0 0 80px -20px var(--sf-glow), var(--shadow); }
 .halo-theme.theme-dark ::selection { background: rgb(94 231 255 / .28); }
-.halo-theme.theme-light ::selection { background: rgb(67 56 202 / .18); }
+.halo-theme.theme-light ::selection { background: rgb(31 63 143 / .18); }
 
 /* Neural — neutral night, translucent chrome and restrained brass accents.
    It is independent of Halo: the writing surfaces never inherit its neon. */

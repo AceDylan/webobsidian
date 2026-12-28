@@ -1,7 +1,8 @@
 # PRD — WebObsidian
 
 > Product Requirements Document
-> Phiên bản: 2.14 · Cập nhật: 2026-12-24 · Trạng thái: Draft
+> Phiên bản: 2.15 · Cập nhật: 2026-12-28 · Trạng thái: Draft
+> Changelog 2.15 (theo yêu cầu người dùng — "前端浅色星核样式看看能否优化的高端大气一些"): see **FR-26**. Halo light moves from indigo to porcelain, sapphire and champagne gold (Starcore Light v2, shared with the Hub, chat, monitor and gateway).
 > Changelog 2.14 (theo yêu cầu người dùng — an upload could silently replace an attachment of the same name): see **FR-1**. An upload never replaces a file; a taken name gets a number.
 > Changelog 2.13 (theo yêu cầu người dùng — "能否把hub内嵌服务都加上"): see **FR-25**. The Hub's 改界面 button can also point at things inside this app.
 > Changelog 2.12 (theo yêu cầu người dùng — Starcore Light v1 enterprise UI upgrade): see **FR-24**. Upgrades Halo light (`.halo-theme.theme-light`) to the cross-project Starcore Light v1 visual tokens (`--sc-*`), adds an active split-pane hairline boundary, restrained active-document selection, distraction-free white note surfaces, unified 2px keyboard focus rings, icon-paired semantic statuses, single-tabstop roving keyboard navigation for the file tree and tab bar, and Escape/close-button dismissal for Settings.
@@ -700,6 +701,7 @@ GET    /api/v1/tags
 - A hidden frame keeps its last layout, so on return the core is already in place instead of gliding there.
 
 ## FR-24 — Starcore Light v1 enterprise UI upgrade (2026-12-23, PRD 2.12)
+(Colours superseded by FR-26.)
 - Scope: `.halo-theme.theme-light` (covering `halo-light`, `halo-system` in light mode, and light Bookmark Hub embed for `neural` / `system`). Supersedes FR-22's ion-blue palette (`#2f5be0` / `#15171e` / `#434a5c` / `#e6e9f1`) and its top-right glow behind the note pane.
 - Shared visual tokens (Starcore Light v1, no shared runtime code or remote CSS): `--sc-bg: #F5F7FC`, `--sc-surface: #FFFFFF`, `--sc-text: #18233A`, `--sc-muted: #52627A`, `--sc-border: #DCE4F0`, `--sc-accent: #4338CA`, `--sc-focus: #4338CA`, `--sc-radius-card: 16px`, `--sc-radius-control: 10px`, spacing scale `4/8/12/16/24/32px`. Primary buttons use `#4338CA` with white text (`#3730A3` hover); semantic and syntax/callout colours keep their hues darkened to WCAG AA (≥4.5:1) on light surfaces.
 - Workspace hierarchy & distraction-free reading/writing: chrome (ribbon, sidebars, tab bar) sits on opaque `#F5F7FC` separated by `1px solid #DCE4F0` hairlines from pure `#FFFFFF` editor and preview panes. Split view marks the active pane (`.pane.is-active`, split-only) with a 2px top indigo hairline that persists when focus moves to chrome. The active document row (`.tree-row.active`, including `.active.selected`) uses a restrained tinted fill and 2px left bar without breathing animation.
@@ -711,3 +713,9 @@ GET    /api/v1/tags
 - The Hub's 改界面 button lets the user point at something and say what should change. Inside this frame the Hub cannot see the page, so it asks `{source:'hub', type:'design', id, x, y}` and gets `{source:'webobsidian', type:'design', id, page, chain}`: the element there and each one around it (`{tag, id, cls, name, x, y, w, h}`, frame px). The button, the outline and the form are all the Hub's; nothing here changes on screen.
 - Only structure and the names of controls and headings leave the page: no input value, no note text, no name shaped like a key. Only the framing Hub's origin is answered.
 - [docs/DESIGN_REQUEST.md](docs/DESIGN_REQUEST.md) says how such a request is carried out.
+
+## FR-26 — Starcore Light v2: porcelain, sapphire, champagne gold (2026-12-28, PRD 2.15)
+- Scope as FR-24 (`.halo-theme.theme-light`); layout, behaviour, keyboard rules and the motion limits of FR-24 are unchanged. Only colour and the light scenery move.
+- Tokens: `--sc-bg: #F5F6F9`, `--sc-surface: #FFFFFF`, `--sc-text: #131D33`, `--sc-muted: #525E76`, `--sc-border: #DFE4ED`, `--sc-accent` and `--sc-focus: #1F3F8F` (`#16306F` hover), new `--sc-gold: #B8924F`. Gold draws hairlines and marks only: never text, never a state.
+- Scenery: the empty state and the daylight galaxy stand on very large layered porcelain plates (hairline rims, no blue haze). The `DAY` palette drops violet: sapphire and ice tracks, gold sparks, a pearl core with a sapphire and gold rim; `NIGHT` is unchanged.
+- Dark themes, native `obsidian-light`, theme IDs, stored preferences, API and storage stay as they are.

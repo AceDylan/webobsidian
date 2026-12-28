@@ -108,13 +108,14 @@ test('declares all 9 required Starcore Light v1 --sc-* tokens on .halo-theme.the
   assert.ok(rules.length > 0, 'missing .halo-theme.theme-light token block');
   const vars = Object.assign({}, ...rules.map((r) => parseVars(r.body)));
   const expected: Record<string, string> = {
-    '--sc-bg': '#F5F7FC',
+    '--sc-bg': '#F5F6F9',
     '--sc-surface': '#FFFFFF',
-    '--sc-text': '#18233A',
-    '--sc-muted': '#52627A',
-    '--sc-border': '#DCE4F0',
-    '--sc-accent': '#4338CA',
-    '--sc-focus': '#4338CA',
+    '--sc-text': '#131D33',
+    '--sc-muted': '#525E76',
+    '--sc-border': '#DFE4ED',
+    '--sc-accent': '#1F3F8F',
+    '--sc-focus': '#1F3F8F',
+    '--sc-gold': '#B8924F',
     '--sc-radius-card': '16px',
     '--sc-radius-control': '10px',
   };
@@ -144,7 +145,7 @@ test('defines unified 2px solid var(--sc-focus) :focus-visible rules, inset clip
     'expected a :focus-visible rule with outline: 2px solid var(--sc-focus)',
   );
 
-  // Clipped controls must use inset focus outlines, and active indigo segment needs a white separator ring.
+  // Clipped controls must use inset focus outlines, and active sapphire segment needs a white separator ring.
   const insetFocus = focusRules.filter(
     (r) =>
       /outline\s*:\s*2px\s+solid\s+var\(--sc-focus\)/.test(r.body) &&
@@ -229,8 +230,8 @@ test('removes legacy ion-blue (#2f5be0 / 47 91 224) from Halo light styles and d
   }
 });
 
-test('DAY galaxy paper matches #f5f7fc and NIGHT palette is byte-for-byte unchanged', () => {
-  assert.equal(DAY.paper, '#f5f7fc');
+test('DAY galaxy paper matches #f5f6f9 and NIGHT palette is byte-for-byte unchanged', () => {
+  assert.equal(DAY.paper, '#f5f6f9');
   const NIGHT_SNAPSHOT = {
     day: false,
     blend: 'lighter',
@@ -286,11 +287,11 @@ test('Starcore Light v1 text tokens, primary/danger buttons and 8 semantic colou
   const softOverBg = blendOver(accent, 0.09, bg);
   const softOverWhite = blendOver(accent, 0.09, white);
 
-  // Text & status tokens on white and #F5F7FC
+  // Text & status tokens on white and #F5F6F9
   for (const name of ['--sc-text', '--sc-muted', '--sc-faint', '--sc-accent', '--sc-accent-hover', '--sc-danger', '--sc-success', '--sc-warning']) {
     const fg = parseHex(scVars[name]);
     assert.ok(contrast(fg, white) >= 4.5, `${name} (${scVars[name]}) on #FFFFFF < 4.5`);
-    assert.ok(contrast(fg, bg) >= 4.5, `${name} (${scVars[name]}) on #F5F7FC < 4.5`);
+    assert.ok(contrast(fg, bg) >= 4.5, `${name} (${scVars[name]}) on #F5F6F9 < 4.5`);
   }
   // Faint & active ink on soft-indigo active row surface
   assert.ok(contrast(parseHex(scVars['--sc-faint']), softOverBg) >= 4.5, '--sc-faint on active soft-indigo bg < 4.5');
@@ -302,7 +303,7 @@ test('Starcore Light v1 text tokens, primary/danger buttons and 8 semantic colou
     assert.ok(contrast(white, parseHex(scVars[name])) >= 4.5, `white text on ${name} (${scVars[name]}) < 4.5`);
   }
 
-  // 8 syntax/callout colours on white, #F5F7FC and 10% self-tinted callout background
+  // 8 syntax/callout colours on white, #F5F6F9 and 10% self-tinted callout background
   for (const hue of ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'pink']) {
     const hex = haloVars[`--color-${hue}`];
     const rgbStr = haloVars[`--color-${hue}-rgb`];
@@ -312,7 +313,7 @@ test('Starcore Light v1 text tokens, primary/danger buttons and 8 semantic colou
     assert.equal(rgbStr, fg.join(', '), `--color-${hue}-rgb must match ${hex}`);
     const calloutBg = blendOver(fg, 0.1, white);
     assert.ok(contrast(fg, white) >= 4.5, `--color-${hue} (${hex}) on #FFFFFF < 4.5`);
-    assert.ok(contrast(fg, bg) >= 4.5, `--color-${hue} (${hex}) on #F5F7FC < 4.5`);
+    assert.ok(contrast(fg, bg) >= 4.5, `--color-${hue} (${hex}) on #F5F6F9 < 4.5`);
     assert.ok(contrast(fg, calloutBg) >= 4.5, `--color-${hue} (${hex}) on 10% callout bg < 4.5`);
   }
 });

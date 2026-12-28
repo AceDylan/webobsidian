@@ -596,17 +596,17 @@ export class GalaxyEngine {
     sprite(ctx, this.glow('#ffd690'), c.x, c.y, R * 3, 0.55 + 0.1 * Math.sin(t * 1.3)); // bloom over the limb
   }
 
-  /** The star by day: a pearl with an iridescent limb, lit from the upper left. */
+  /** The star by day: a pearl with a sapphire-to-champagne limb, lit from the upper left. */
   private drawPearl() {
     const { ctx, t } = this, c = this.core, R = this.bodyR();
     const disc = (r: number) => { ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, TAU); };
-    sprite(ctx, this.glow('#6366f1'), c.x, c.y + R * 0.35, R * 3.1, 0.3); // soft shadow it rests on
+    sprite(ctx, this.glow('#3f6bc9'), c.x, c.y + R * 0.35, R * 3.1, 0.3); // soft shadow it rests on
     ctx.globalAlpha = 1;
     const base = ctx.createRadialGradient(c.x - R * 0.28, c.y - R * 0.34, 0, c.x, c.y, R);
     base.addColorStop(0, '#ffffff'); base.addColorStop(0.55, '#f7faff'); base.addColorStop(0.84, '#dfe9ff'); base.addColorStop(1, '#bcd0fb');
     ctx.fillStyle = base; disc(R); ctx.fill();
-    // interference colours slide round the limb; the middle stays white
-    const spin = t * 0.12, hues = ['#22d3ee', '#818cf8', '#e879f9', '#fda4af', '#a5b4fc', '#22d3ee'];
+    // sapphire and champagne slide round the limb; the middle stays white
+    const spin = t * 0.12, hues = ['#3f6bc9', '#7f9cd8', '#d9bf8c', '#b8924f', '#b4c5e8', '#3f6bc9'];
     const limb = typeof ctx.createConicGradient === 'function' ? ctx.createConicGradient(spin, c.x, c.y) : ctx.createLinearGradient(c.x - R, c.y - R, c.x + R, c.y + R);
     hues.forEach((h, i) => limb.addColorStop(i / (hues.length - 1), h));
     ctx.strokeStyle = limb;

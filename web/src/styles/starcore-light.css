@@ -1,15 +1,16 @@
-/* Starcore Light v1 (PRD 2.12 / FR-24).
+/* Starcore Light v2: porcelain, sapphire and a hairline of champagne (PRD 2.15 / FR-26).
    Strictly scoped to .halo-theme.theme-light so dark, Neural and native Obsidian themes stay untouched. */
 
 .halo-theme.theme-light {
-  /* Cross-project Starcore Light v1 tokens */
-  --sc-bg: #F5F7FC;
+  /* Cross-project Starcore Light v2 tokens */
+  --sc-bg: #F5F6F9;
   --sc-surface: #FFFFFF;
-  --sc-text: #18233A;
-  --sc-muted: #52627A;
-  --sc-border: #DCE4F0;
-  --sc-accent: #4338CA;
-  --sc-focus: #4338CA;
+  --sc-text: #131D33;
+  --sc-muted: #525E76;
+  --sc-border: #DFE4ED;
+  --sc-accent: #1F3F8F;
+  --sc-focus: #1F3F8F;
+  --sc-gold: #B8924F; /* decorative hairlines only: never text, never a state */
   --sc-radius-card: 16px;
   --sc-radius-control: 10px;
 
@@ -22,12 +23,12 @@
   --sc-space-6: 32px;
 
   /* Derived WCAG AA helper tokens */
-  --sc-accent-hover: #3730A3;
-  --sc-accent-soft: rgb(67 56 202 / .09);
-  --sc-accent-border: rgb(67 56 202 / .24);
+  --sc-accent-hover: #16306F;
+  --sc-accent-soft: rgb(31 63 143 / .09);
+  --sc-accent-border: rgb(31 63 143 / .24);
   --sc-faint: #566680;
-  --sc-surface-subtle: #F9FAFD;
-  --sc-hover: #ECF1FA;
+  --sc-surface-subtle: #FAFBFC;
+  --sc-hover: #EEF1F7;
   --sc-danger: #B42318;
   --sc-danger-btn: #DC2626;
   --sc-danger-btn-hover: #B91C1C;
@@ -44,7 +45,7 @@
   --header-bg: var(--sc-surface);
   --tab-bg: var(--sc-bg);
   --tab-active-bg: var(--sc-surface);
-  --scrollbar: rgb(24 35 58 / .16);
+  --scrollbar: rgb(19 29 51 / .16);
   color: var(--sc-text);
   background: var(--sc-bg);
 }
@@ -174,7 +175,7 @@
   height: 6px;
   border-radius: 50%;
   background: var(--sc-accent);
-  box-shadow: 0 0 0 3px rgb(67 56 202 / .14);
+  box-shadow: 0 0 0 3px rgb(31 63 143 / .14);
   animation: none;
 }
 
@@ -250,7 +251,7 @@
 .halo-theme.theme-light .right-tab.active {
   background: var(--sc-surface);
   color: var(--sc-accent);
-  box-shadow: inset 0 0 0 1px var(--sc-border), 0 1px 2px rgb(24 35 58 / .05);
+  box-shadow: inset 0 0 0 1px var(--sc-border), 0 1px 2px rgb(19 29 51 / .05);
 }
 
 .halo-theme.theme-light .section-head {
@@ -286,7 +287,7 @@
 .halo-theme.theme-light .tag-pill {
   background: var(--sc-accent-soft);
   color: var(--sc-accent);
-  border: 1px solid rgb(67 56 202 / .14);
+  border: 1px solid rgb(31 63 143 / .14);
 }
 
 .halo-theme.theme-light .tag-pill .count {
@@ -356,8 +357,8 @@
 
 .halo-theme.theme-light .halo-tab-indicator {
   height: 2px;
-  background: linear-gradient(90deg, var(--sc-accent), #6366F1);
-  box-shadow: 0 1px 6px rgb(67 56 202 / .24);
+  background: linear-gradient(90deg, var(--sc-accent), #3F6BC9);
+  box-shadow: 0 1px 6px rgb(31 63 143 / .24);
 }
 
 .halo-theme.theme-light .view-header {
@@ -377,7 +378,7 @@
   bottom: -1px;
   height: 1px;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgb(67 56 202 / .08) 38%, rgb(67 56 202 / .24) 84%, rgb(99 102 241 / .28));
+  background: linear-gradient(90deg, transparent, rgb(31 63 143 / .08) 38%, rgb(31 63 143 / .24) 84%, rgb(63 107 201 / .28));
 }
 
 .halo-theme.theme-light .view-header .crumbs {
@@ -468,7 +469,7 @@
   height: 2px;
   z-index: 5;
   pointer-events: none;
-  background: linear-gradient(90deg, var(--sc-accent), #6366F1);
+  background: linear-gradient(90deg, var(--sc-accent), #3F6BC9);
 }
 
 .halo-theme.theme-light .split-pane {
@@ -520,7 +521,7 @@
 
 .halo-theme.theme-light .markdown-preview code {
   background: var(--sc-bg);
-  border: 1px solid rgb(220 228 240 / .75);
+  border: 1px solid rgb(223 228 237 / .75);
   border-radius: 6px;
   padding: 1px 6px;
 }
@@ -564,7 +565,7 @@
 
 .halo-theme.theme-light .markdown-preview blockquote {
   border-left: 3px solid var(--sc-accent);
-  background: #F8FAFE;
+  background: #FAFBFC;
   padding: var(--sc-space-2) var(--sc-space-4);
   border-radius: 0 8px 8px 0;
   color: var(--sc-text);
@@ -736,7 +737,7 @@
 
 /* ---------- Settings, modals, controls, semantic status & login ---------- */
 .halo-theme.theme-light .modal-bg {
-  background: rgb(24 35 58 / .34);
+  background: rgb(19 29 51 / .34);
 }
 
 .halo-theme.theme-light .modal,
@@ -805,7 +806,7 @@
   background: var(--sc-surface);
   color: var(--sc-accent);
   font-weight: 600;
-  box-shadow: inset 2px 0 0 var(--sc-accent), 0 1px 2px rgb(24 35 58 / .06);
+  box-shadow: inset 2px 0 0 var(--sc-accent), 0 1px 2px rgb(19 29 51 / .06);
 }
 
 .halo-theme.theme-light .settings-bar {
@@ -850,7 +851,7 @@
 
 .halo-theme.theme-light .text-input:focus {
   border-color: var(--sc-focus);
-  box-shadow: 0 0 0 2px rgb(67 56 202 / .14);
+  box-shadow: 0 0 0 2px rgb(31 63 143 / .14);
 }
 
 .halo-theme.theme-light .btn {
@@ -956,7 +957,11 @@
 }
 
 .halo-theme.theme-light .login-screen {
-  background: radial-gradient(52% 44% at 50% 0%, rgb(67 56 202 / .09), transparent 72%), var(--sc-bg);
+  background:
+    radial-gradient(circle at 50% -86vh, transparent 110vh, rgb(31 63 143 / 0.042) calc(110vh + 1px), rgb(31 63 143 / 0.017) 116vh, transparent 128vh),
+    radial-gradient(circle at 50% -86vh, transparent 138vh, rgb(31 63 143 / 0.034) calc(138vh + 1px), rgb(31 63 143 / 0.014) 144vh, transparent 158vh),
+    radial-gradient(circle at 50% -86vh, transparent 174vh, rgb(31 63 143 / 0.026) calc(174vh + 1px), rgb(31 63 143 / 0.01) 180vh, transparent 196vh),
+    var(--sc-bg);
   color: var(--sc-text);
 }
 
@@ -1002,9 +1007,9 @@
 
 .fx-cinematic.halo-theme.theme-light .editor-area:has(> .empty-state)::before {
   background:
-    radial-gradient(circle at 50% 18%, rgb(67 56 202 / .11) 0, rgb(99 102 241 / .05) 180px, transparent 420px),
-    radial-gradient(circle at 50% 18%, transparent 0 189px, rgb(67 56 202 / .11) 190px, transparent 191.5px),
-    radial-gradient(circle at 50% 18%, transparent 0 309px, rgb(67 56 202 / .06) 310px, transparent 311.5px);
+    radial-gradient(circle at 50% -86vh, transparent 110vh, rgb(31 63 143 / 0.042) calc(110vh + 1px), rgb(31 63 143 / 0.017) 116vh, transparent 128vh),
+    radial-gradient(circle at 50% -86vh, transparent 138vh, rgb(31 63 143 / 0.034) calc(138vh + 1px), rgb(31 63 143 / 0.014) 144vh, transparent 158vh),
+    radial-gradient(circle at 50% -86vh, transparent 174vh, rgb(31 63 143 / 0.026) calc(174vh + 1px), rgb(31 63 143 / 0.01) 180vh, transparent 196vh);
 }
 
 .halo-theme.theme-light .empty-launch {
@@ -1012,7 +1017,7 @@
   border: 1px solid var(--sc-border);
   border-radius: var(--sc-radius-card);
   padding: var(--sc-space-6) var(--sc-space-5);
-  box-shadow: 0 16px 40px -24px rgb(24 35 58 / .18);
+  box-shadow: 0 16px 40px -24px rgb(19 29 51 / .18);
 }
 
 .halo-theme.theme-light .empty-launch .big {
@@ -1020,12 +1025,12 @@
 }
 
 .fx-cinematic.halo-theme.theme-light .empty-launch .big {
-  background: radial-gradient(circle, #FFFFFF 0 14%, #C7D2FE 28%, #4338CA 50%, rgb(67 56 202 / .16) 66%, transparent 74%);
-  box-shadow: 0 0 34px 2px rgb(67 56 202 / .18);
+  background: radial-gradient(circle at 42% 38%, #CFDAF0 0, #3F6BC9 14%, #1F3F8F 26%, #FFFFFF 27% 60%, #EAEEF6 74%);
+  box-shadow: 0 0 0 1px rgb(31 63 143 / .2), 0 10px 24px -8px rgb(19 29 51 / .28), inset 0 0 0 1px var(--sc-gold);
 }
 
 .fx-cinematic.halo-theme.theme-light .empty-launch .big::before {
-  border-color: rgb(67 56 202 / .42);
+  border-color: rgb(31 63 143 / .42);
   border-left-color: transparent;
 }
 
