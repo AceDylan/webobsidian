@@ -76,9 +76,22 @@ export interface HubStatus {
   sso: boolean;
 }
 
+// Requests that change something and are still on their way: the page must not reload under them.
+let writes = 0;
+export const writesInFlight = () => writes;
+async function send(url: string, opts: RequestInit): Promise<Response> {
+  const counts = (opts.method ?? 'GET') !== 'GET';
+  if (counts) writes++;
+  try {
+    return await fetch(url, opts);
+  } finally {
+    if (counts) writes--;
+  }
+}
+
 async function req<T>(url: string, opts: RequestInit = {}): Promise<T> {
   const { headers: optHeaders, ...rest } = opts;
-  const res = await fetch(url, {
+  const res = await send(url, {
     credentials: 'include',
     ...rest,
     // headers MUST be merged last — spreading ...opts after a `headers` literal
@@ -165,7 +178,7 @@ export const api = {
     const fd = new FormData();
     fd.append('dir', dir);
     fd.append('file', file);
-    const res = await fetch('/api/files/upload', { method: 'POST', credentials: 'include', body: fd });
+    const res = await send('/api/files/upload', { method: 'POST', credentials: 'include', body: fd });
     if (!res.ok) throw new ApiError((await res.json().catch(() => ({}))).error ?? 'Upload failed', res.status);
     return res.json() as Promise<{ ok: true; path: string; size: number }>;
   },

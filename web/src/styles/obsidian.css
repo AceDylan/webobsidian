@@ -1002,6 +1002,10 @@ body.wo-col-resizing .sidebar, body.wo-col-resizing .right-sidebar { transition:
 .toast { position: fixed; bottom: 34px; right: 16px; background: var(--bg-primary); border: 1px solid var(--bg-modifier-border);
   padding: 9px 14px; border-radius: var(--radius); z-index: 200; box-shadow: var(--shadow); font-size: 13px; color: var(--text-normal); }
 
+/* A new build is waiting for a quiet moment (appUpdate.ts): above a plain toast, so both can show. */
+.toast.update-notice { display: flex; align-items: center; gap: 10px; margin-bottom: 48px; max-width: calc(100vw - 32px); }
+.toast.update-notice .btn { flex-shrink: 0; }
+
 /* Unsaved-text bar above the note: draft offer / save conflict / save failure (NoteNotice.tsx, PRD 2.5). */
 .note-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 7px 14px;
   border-bottom: 1px solid var(--bg-modifier-border); background: var(--bg-secondary); color: var(--text-normal);

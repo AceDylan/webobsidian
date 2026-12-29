@@ -1,7 +1,8 @@
 # PRD — WebObsidian
 
 > Product Requirements Document
-> Phiên bản: 2.17 · Cập nhật: 2026-12-28 · Trạng thái: Draft
+> Phiên bản: 2.18 · Cập nhật: 2026-12-29 · Trạng thái: Draft
+> Changelog 2.18 (theo yêu cầu người dùng — "我希望的是不要让人工点刷新了 如果重新部署了 那么页面自动刷新"): see **FR-29**. After a deploy an open page reloads itself at a quiet moment; the live connection comes back by itself.
 > Changelog 2.17 (theo yêu cầu người dùng — "继续审查各个页面 逐个优化"): see **FR-28**. The panels and dialogs of Halo light follow the galaxy: one focus style, lighter callouts, dialogs sized to their content.
 > Changelog 2.16 (theo yêu cầu người dùng — "继续优化…做的高端 好看些"): see **FR-27**. The daylight galaxy gets one visual anchor, a sapphire core; everything around it is quieter.
 > Changelog 2.15 (theo yêu cầu người dùng — "前端浅色星核样式看看能否优化的高端大气一些"): see **FR-26**. Halo light moves from indigo to porcelain, sapphire and champagne gold (Starcore Light v2, shared with the Hub, chat, monitor and gateway).
@@ -734,3 +735,12 @@ GET    /api/v1/tags
 - Callouts keep their hue in the icon, title and a short bar; the fill drops to under 5% in both Live Preview and Reading view.
 - The trash dialog is as tall as its list (320px to `min(640px, 80vh)`); a danger button that is disabled is drawn as disabled.
 - Dark themes and the native themes are unchanged.
+
+## FR-29 — A deployed page refreshes itself (2026-12-29, PRD 2.18)
+- The build of a page is the set of hashed assets in its HTML. The page compares it with `GET /` (`no-store`) every 5 minutes, when it becomes visible (or the Hub enters it), when the network returns and when the live connection comes back. No new endpoint.
+- It reloads only at a quiet moment: hidden and untouched for 5 s, untouched for 30 s, or within 15 s of coming back before the first touch. The same rules run in the chat, the Hub, the monitor and the gateway.
+- It waits while the note is unsaved or its save is blocked, a dialog, menu or notice is open, a changing request is running, media plays, or text sits in a field outside the editor. After a minute of waiting a notice with a 「刷新」 button appears.
+- The server is asked again right before the reload; no answer means no reload. Each build is tried once per tab (`sessionStorage`); if the old page comes back, only the notice remains.
+- The note, its tab and its scroll position are there again after the reload.
+- The live connection (`/ws`) reconnects after 1, 2, 5, 10, then every 30 seconds, at once when the page is looked at or the network returns, and reloads the file tree.
+- Inside the Hub: `{source:'hub', type:'idle', id}` is answered with `{source:'webobsidian', type:'idle', id, idle}`; on `{type:'reloading'}` the scroll position is kept for the page that follows.

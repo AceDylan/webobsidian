@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, setUnauthorizedHandler } from './lib/api';
 import { useStore, GRAPH_PATH, installDraftGuards } from './lib/store';
 import Login from './components/Login';
@@ -23,6 +23,9 @@ import { hubBridge, openNoteForHub } from './lib/hubBridge';
 import { onHubEnter } from './lib/haloMotion';
 import { answerHubBeacon } from './lib/hubBeacon';
 import { answerHubDesign } from './lib/hubDesign';
+import { startAppUpdate, type AppUpdate } from './lib/appUpdate';
+import { liveSocket } from './lib/liveSocket';
+import { t } from './lib/i18n';
 import { useHubTheme, usePrefersDark } from './lib/usePrefersDark';
 import { themePrefInHub } from './lib/hubTheme';
 import CinematicLayer, { useReducedMotion } from './components/CinematicLayer';
@@ -47,6 +50,8 @@ export default function App() {
   const save = useStore((s) => s.save);
   const toast = useStore((s) => s.toast);
   const [checking, setChecking] = useState(true);
+  const [update, setUpdate] = useState<'waiting' | 'spent' | null>(null);
+  const updater = useRef<AppUpdate | null>(null);
   // Saved choice ('system' follows the device) plus the Ribbon's toggle for this visit.
   const [savedThemePref, setThemePref] = useState<string>('neural');
   const [themeOverride, setThemeOverride] = useState<'theme-dark' | 'theme-light' | null>(null);
@@ -84,6 +89,11 @@ export default function App() {
 
   useEffect(() => answerHubBeacon(() => useStore.getState().activePath === GRAPH_PATH), []);
   useEffect(() => answerHubDesign(), []);
+  // A redeployed server: this page reloads itself at a quiet moment (PRD FR-29).
+  useEffect(() => {
+    updater.current = startAppUpdate(setUpdate);
+    return () => updater.current?.stop();
+  }, []);
 
   useEffect(() => {
     let leaving = false;
@@ -146,11 +156,10 @@ export default function App() {
     loadPlugins().catch(() => {});
     // websocket live updates
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/ws`);
     let treeTimer: number | undefined;
-    ws.onmessage = (ev) => {
-      try {
-        const msg = JSON.parse(ev.data);
+    const stopLive = liveSocket({
+      open: () => new WebSocket(`${proto}://${location.host}/ws`),
+      onMessage: (msg) => {
         if (msg.type === 'fs') {
           // coalesce bursts of fs events into a single tree refresh
           window.clearTimeout(treeTimer);
@@ -159,15 +168,17 @@ export default function App() {
           // another tab/device changed the workspace → sync live
           useStore.getState().applyRemoteState(msg.state, msg.originId);
         }
-      } catch {
-        /* ignore */
-      }
-    };
+      },
+      onBack: () => {
+        loadTree();
+        updater.current?.reconnected();
+      },
+    });
     return () => {
       closed = true;
       stopHubNotes?.();
       window.clearTimeout(treeTimer);
-      ws.close();
+      stopLive();
     };
   }, [authed, loadTree]);
 
@@ -277,6 +288,12 @@ export default function App() {
       <ContextMenu />
       <FolderPicker />
       {toast && <div className="toast">{toast}</div>}
+      {update && (
+        <div className="toast update-notice" role="status">
+          {update === 'spent' ? t('A new version is available') : t('New version: refreshes when you pause')}
+          <button className="btn" onClick={() => location.reload()}>{t('Refresh')}</button>
+        </div>
+      )}
       <CinematicLayer on={fx} ready={settingsReady} />
     </div>
   );

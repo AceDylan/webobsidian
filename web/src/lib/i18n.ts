@@ -6,6 +6,8 @@
 
 const ZH: Record<string, string> = {
   Cancel: '取消',
+  'A new version is available': '笔记库有新版本',
+  'New version: refreshes when you pause': '笔记库有新版本，空闲时会自动刷新',
   'Review incoming links': '预览引用此笔记的双链',
   'Only unambiguous wikilinks in the body of visible Markdown notes can be updated. Review other link formats manually.': '只更新可见 Markdown 笔记正文中能够唯一定位目标的双链。其他格式的链接请手动检查。',
   'Rename only': '仅重命名',

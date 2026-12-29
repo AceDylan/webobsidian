@@ -1567,3 +1567,9 @@ Cập nhật lần cuối: 2026-12-28 (Phase 51 — Starcore Light v4)
 - [x] M51.3 CI image, deploy, production checks.
 - Checks: web typecheck clean, web 112/112. Production: `d3552af`, Docker Image CI run `52298220204` succeeded; healthy, 0 restarts, `/healthz` 200.
 - Rollback: `docker tag webobsidian:rollback-pre-starcore-v4 dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian`.
+
+## Phase 52 — A deployed page refreshes itself (PRD 2.18 / FR-29, theo yêu cầu người dùng)
+- [x] M52.1 Rules in `autoReload.ts`, wiring in `appUpdate.ts`, notice in `App.tsx`; Hub messages `idle` / `reloading`.
+- [x] M52.2 `/ws` reconnects by itself (`liveSocket.ts`).
+- [~] M52.3 CI image, deploy, production checks.
+- Checks: web typecheck clean, web 120/120.
