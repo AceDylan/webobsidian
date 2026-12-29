@@ -4,7 +4,7 @@
 > Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 > Cập nhật file này **mỗi khi** một mục thay đổi trạng thái.
 
-Cập nhật lần cuối: 2026-12-28 (Phase 51 — Starcore Light v4)
+Cập nhật lần cuối: 2026-12-29 (Phase 52 — A deployed page refreshes itself)
 
 ---
 
@@ -1571,5 +1571,6 @@ Cập nhật lần cuối: 2026-12-28 (Phase 51 — Starcore Light v4)
 ## Phase 52 — A deployed page refreshes itself (PRD 2.18 / FR-29, theo yêu cầu người dùng)
 - [x] M52.1 Rules in `autoReload.ts`, wiring in `appUpdate.ts`, notice in `App.tsx`; Hub messages `idle` / `reloading`.
 - [x] M52.2 `/ws` reconnects by itself (`liveSocket.ts`).
-- [~] M52.3 CI image, deploy, production checks.
-- Checks: web typecheck clean, web 120/120.
+- [x] M52.3 CI image, deploy, production checks.
+- Checks: web typecheck clean, web 120/120. Production: `1507e0e`, Docker Image CI run `52482079470` succeeded; healthy, 0 restarts. In a browser against the live build with a faked newer build: an idle page reloaded once and came back to its note and scroll position; an unsaved note was left alone and showed the notice.
+- Rollback: `docker tag webobsidian:rollback-pre-autoreload dylanha009/webobsidian:latest && cd /opt/webobsidian && docker compose up -d --no-deps --pull never webobsidian`.
