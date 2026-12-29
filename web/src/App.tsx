@@ -159,6 +159,7 @@ export default function App() {
     let treeTimer: number | undefined;
     const stopLive = liveSocket({
       open: () => new WebSocket(`${proto}://${location.host}/ws`),
+      allowed: () => fetch('/auth/me', { cache: 'no-store', signal: AbortSignal.timeout(10_000) }).then((r) => r.ok),
       onMessage: (msg) => {
         if (msg.type === 'fs') {
           // coalesce bursts of fs events into a single tree refresh

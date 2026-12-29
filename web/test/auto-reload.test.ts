@@ -78,24 +78,29 @@ test('a new build that is rolled back while waiting is forgotten', async (t) => 
   assert.deepEqual([s.reloads, s.notes], [0, ['gone']]);
 });
 
-test('the live connection comes back by itself, slower each time, and reports it', (t) => {
+test('the live connection comes back by itself, slower each time, and reports it', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const heard = new Map<string, () => void>();
   const target = { addEventListener: (k: string, f: () => void) => heard.set(k, f), removeEventListener: (k: string) => heard.delete(k) };
   (globalThis as any).window = target;
   (globalThis as any).document = { ...target, hidden: false };
   const sockets: any[] = [], got: unknown[] = [];
-  let back = 0;
+  let back = 0, signedIn = true;
   const stop = liveSocket({
     open: () => { const ws: any = { close: () => {} }; sockets.push(ws); return ws; },
+    allowed: async () => signedIn,
     onMessage: (m) => got.push(m.type), onBack: () => { back++; },
   });
+  const wait = async (ms: number) => { t.mock.timers.tick(ms); await settle(); };
   sockets[0].onopen(); sockets[0].onmessage({ data: '{"type":"fs"}' }); sockets[0].onmessage({ data: 'not json' });
   assert.deepEqual([got, back], [['fs'], 0]);
-  sockets[0].onclose(); t.mock.timers.tick(1_000); assert.equal(sockets.length, 2);
-  sockets[1].onclose(); t.mock.timers.tick(1_000); assert.equal(sockets.length, 2);
-  t.mock.timers.tick(1_000); assert.equal(sockets.length, 3);
-  sockets[2].onclose(); heard.get('online')!(); assert.equal(sockets.length, 4);
+  sockets[0].onclose(); await wait(1_000); assert.equal(sockets.length, 2);
+  sockets[1].onclose(); await wait(1_000); assert.equal(sockets.length, 2);
+  await wait(1_000); assert.equal(sockets.length, 3);
+  sockets[2].onclose(); heard.get('online')!(); await settle(); assert.equal(sockets.length, 4);
   sockets[3].onopen(); assert.equal(back, 1);
-  stop(); sockets[3].onclose(); t.mock.timers.tick(60_000); assert.equal(sockets.length, 4);
+  // Signed out meanwhile: no handshake that a proxy would answer with a login box.
+  signedIn = false; sockets[3].onclose(); await wait(1_000); await wait(30_000); assert.equal(sockets.length, 4);
+  signedIn = true; await wait(30_000); assert.equal(sockets.length, 5);
+  stop(); sockets[4].onclose(); await wait(60_000); assert.equal(sockets.length, 5);
 });
