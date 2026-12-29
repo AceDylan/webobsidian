@@ -743,4 +743,4 @@ GET    /api/v1/tags
 - The server is asked again right before the reload; no answer means no reload. Each build is tried once per tab (`sessionStorage`); if the old page comes back, only the notice remains.
 - The note, its tab and its scroll position are there again after the reload.
 - The live connection (`/ws`) reconnects after 1, 2, 5, 10, then every 30 seconds, at once when the page is looked at or the network returns, and reloads the file tree.
-- Inside the Hub: `{source:'hub', type:'idle', id}` is answered with `{source:'webobsidian', type:'idle', id, idle}`; on `{type:'reloading'}` the scroll position is kept for the page that follows.
+- Inside the Hub: `{source:'hub', type:'idle', id}` is answered with `{source:'webobsidian', type:'idle', id, idle}`; on `{type:'reloading'}` the open note and its scroll position are kept for the page that follows (within a minute, same tab).

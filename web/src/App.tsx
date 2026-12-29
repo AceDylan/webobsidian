@@ -23,7 +23,7 @@ import { hubBridge, openNoteForHub } from './lib/hubBridge';
 import { onHubEnter } from './lib/haloMotion';
 import { answerHubBeacon } from './lib/hubBeacon';
 import { answerHubDesign } from './lib/hubDesign';
-import { startAppUpdate, type AppUpdate } from './lib/appUpdate';
+import { resumedPath, startAppUpdate, type AppUpdate } from './lib/appUpdate';
 import { liveSocket } from './lib/liveSocket';
 import { t } from './lib/i18n';
 import { useHubTheme, usePrefersDark } from './lib/usePrefersDark';
@@ -139,7 +139,7 @@ export default function App() {
     let closed = false;
     useStore
       .getState()
-      .loadUiState(deepLink ?? GRAPH_PATH) // restore tabs, then land on the graph or explicit note
+      .loadUiState(deepLink ?? resumedPath() ?? GRAPH_PATH) // restore tabs, then land on the graph or explicit note
       .catch(() => {})
       .then(() => {
         if (!closed) stopHubNotes = onHubOpenNote(openNoteForHub, hubBridge);

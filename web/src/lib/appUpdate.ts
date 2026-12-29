@@ -3,7 +3,7 @@
 // → {source:'webobsidian', type:'idle', id, idle}, and says {type:'reloading'} when it goes.
 import { writesInFlight } from './api';
 import { autoReload, buildOf, pageActivity } from './autoReload';
-import { fromHub } from './hub';
+import { fromHub, isFramed } from './hub';
 import { useStore } from './store';
 
 const CHECK_EVERY_MS = 5 * 60_000;
@@ -43,27 +43,38 @@ function busy(unsaved: boolean): boolean {
     || document.querySelector('.modal-bg, .context-menu, .note-notice') !== null || playing();
 }
 
-/** How far the open note is scrolled, for the page that replaces this one. */
+/** The open note and how far it is scrolled, for the page that replaces this one. */
 export function savePlace(): void {
   const at = SCROLLERS.map((s) => document.querySelector(s)?.scrollTop ?? 0);
   const path = useStore.getState().activePath;
   try {
-    if (path && at.some(Boolean)) session()?.setItem(PLACE_KEY, JSON.stringify({ path, at, time: Date.now() }));
+    if (path) session()?.setItem(PLACE_KEY, JSON.stringify({ path, at, time: Date.now() }));
   } catch {
     /* the note opens at its top */
   }
 }
 
-/** Scrolls back once the note is on screen; gives up when the reader moves first. */
-export function restorePlace(): void {
-  let place: { path?: unknown; at?: unknown; time?: unknown } | null = null;
+interface Place { path: string; at: unknown[] }
+const place = typeof window === 'undefined' ? null : takePlace();
+function takePlace(): Place | null {
   try {
-    place = JSON.parse(session()?.getItem(PLACE_KEY) ?? 'null');
+    const kept = JSON.parse(session()?.getItem(PLACE_KEY) ?? 'null') as (Partial<Place> & { time?: unknown }) | null;
     session()?.removeItem(PLACE_KEY);
+    if (!kept || typeof kept.path !== 'string' || !Array.isArray(kept.at) || !(Date.now() - Number(kept.time) < PLACE_MS)) return null;
+    return { path: kept.path, at: kept.at };
   } catch {
-    return;
+    return null;
   }
-  if (!place || !Array.isArray(place.at) || !(Date.now() - Number(place.time) < PLACE_MS)) return;
+}
+
+/** Reloaded along with the Hub, whose frame always starts at `/`: what was open a moment ago. */
+export function resumedPath(): string | null {
+  return place && isFramed() && location.pathname === '/' ? place.path : null;
+}
+
+/** Scrolls back once the note is on screen; gives up when the reader moves first. */
+function restorePlace(): void {
+  if (!place || !place.at.some(Boolean)) return;
   const { path, at } = place, until = Date.now() + PLACE_WAIT_MS;
   let moved = false;
   const onMove = () => { moved = true; };
